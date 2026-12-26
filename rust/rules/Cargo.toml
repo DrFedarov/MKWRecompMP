@@ -14,7 +14,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 
 [dev-dependencies]
 lobby = { workspace = true, features = ["testkit"] }
-ticket = { path = "../../npln/rust/ticket" }
+ticket.workspace = true
 ed25519-dalek = "2"
 base64 = "0.22"
 serde_json = "1"

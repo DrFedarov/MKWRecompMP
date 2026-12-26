@@ -8,18 +8,11 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use bytes::Bytes;
-use h2::client::SendRequest;
+mod common;
+
+use common::*;
 use lobby::value::{Fields, Value};
 use lobby::wire::{self, Msg};
-use tokio::net::TcpStream;
-
-const SIGN_IN: &str = "/nn.npln.auth.v1.Auth/IssuePrearrangedUserToken";
-const CREATE: &str = "/nn.npln.matchmaking.v1.Matchmaker/CreateMatchmakingTicket";
-const TRACK: &str = "/nn.npln.matchmaking.v1.Matchmaker/TrackMatchmakingTicket";
-const KUS: &str = "/nn.npln.gamesync.v1.Gamesync/KeepUserSession";
-const ISSUE: &str = "/nn.npln.gamesync.v1.Gamesync/IssueToken";
-const WRITE: &str = "/nn.npln.gamesync.v1.Gamesync/WriteDocuments";
 
 struct Lobby {
     child: Child,
@@ -44,14 +37,6 @@ impl Drop for Lobby {
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
-}
-
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
-
-fn free_udp() -> u16 {
-    UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
 fn start() -> (Lobby, rcgen::CertifiedKey) {
@@ -162,131 +147,12 @@ key = "key.pem"
     (Lobby { child, seat, log, seat_port, dir, npln, gamesync, turn, nat, voice }, cert)
 }
 
-async fn h2c(port: u16) -> SendRequest<Bytes> {
-    let tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let (send, conn) = h2::client::handshake(tcp).await.unwrap();
-    tokio::spawn(async move {
-        let _ = conn.await;
-    });
-    send
-}
-
-async fn tls(port: u16, cert: &rcgen::CertifiedKey) -> SendRequest<Bytes> {
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add(cert.cert.der().clone()).unwrap();
-    let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    cfg.alpn_protocols = vec![b"h2".to_vec()];
-    let tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let name = rustls_pki_types::ServerName::try_from("lobby.test").unwrap();
-    let s = tokio_rustls::TlsConnector::from(Arc::new(cfg)).connect(name, tcp).await.unwrap();
-    let (send, conn) = h2::client::handshake(s).await.unwrap();
-    tokio::spawn(async move {
-        let _ = conn.await;
-    });
-    send
-}
-
-fn request(path: &str, bearer: Option<&str>) -> http::Request<()> {
-    let mut r = http::Request::builder()
-        .method("POST")
-        .uri(format!("https://lobby.test{path}"))
-        .header("content-type", "application/grpc")
-        .header("te", "trailers");
-    if let Some(b) = bearer {
-        r = r.header("authorization", format!("Bearer {b}"));
-    }
-    r.body(()).unwrap()
-}
-
-fn frame(m: &[u8]) -> Bytes {
-    Bytes::from(gateway::grpc::frame(m))
-}
-
-/// A streaming call's replies, one message at a time.
-struct Replies {
-    body: h2::RecvStream,
-    deframer: gateway::grpc::Deframer,
-    queue: std::collections::VecDeque<Vec<u8>>,
-}
-
-impl Replies {
-    async fn open(h2: &mut SendRequest<Bytes>, path: &str, bearer: Option<&str>, body: &[u8], close: bool) -> (Self, h2::SendStream<Bytes>) {
-        let (resp, mut send) = h2.send_request(request(path, bearer), false).unwrap();
-        send.send_data(frame(body), close).unwrap();
-        let resp = tokio::time::timeout(Duration::from_secs(5), resp).await.expect("response headers").unwrap();
-        assert_eq!(resp.status(), 200, "{path}");
-        (Self { body: resp.into_body(), deframer: Default::default(), queue: Default::default() }, send)
-    }
-
-    /// The next message, or None when the stream ended / nothing came in `wait`.
-    async fn next(&mut self, wait: Duration) -> Option<Vec<u8>> {
-        loop {
-            if let Some(m) = self.queue.pop_front() {
-                return Some(m);
-            }
-            let d = tokio::time::timeout(wait, self.body.data()).await.ok()??.ok()?;
-            let _ = self.body.flow_control().release_capacity(d.len());
-            self.queue.extend(self.deframer.push(&d).unwrap());
-        }
-    }
-
-    async fn status(mut self) -> String {
-        while self.next(Duration::from_secs(5)).await.is_some() {}
-        let t = self.body.trailers().await.unwrap().unwrap();
-        t["grpc-status"].to_str().unwrap().to_string()
-    }
-}
-
-async fn unary(h2: &mut SendRequest<Bytes>, path: &str, bearer: Option<&str>, body: &[u8]) -> Vec<u8> {
-    let (mut r, _send) = Replies::open(h2, path, bearer, body, true).await;
-    let m = r.next(Duration::from_secs(5)).await.unwrap_or_default();
-    assert_eq!(r.status().await, "0", "{path}");
-    m
-}
-
-struct Player {
-    npln: SendRequest<Bytes>,
-    token: String,
-    uid: String,
-}
-
-async fn sign_in(lobby: &Lobby, cert: &rcgen::CertifiedKey, seat: &str) -> Player {
-    let mut npln = tls(lobby.npln, cert).await;
-    let body = Msg::new().bytes(1, "tenants/t-test").msg(3, &Msg::new().bytes(1, seat)).into_bytes();
-    let reply = unary(&mut npln, SIGN_IN, None, &body).await;
-    let token = wire::bytes_field(&reply, 2).unwrap().unwrap();
-    let user = wire::str_field(token, 1).unwrap().unwrap();
-    let access = wire::str_field(token, 2).unwrap().unwrap();
-    Player { npln, token: access, uid: user.rsplit('/').next().unwrap().to_string() }
-}
-
-async fn search(p: &mut Player, mode: &str) -> Replies {
-    let player = Msg::new().bytes(1, "tenants/current/users/current").bytes(2, "attrs");
-    let body = Msg::new()
-        .msg(2, &Msg::new().bytes(2, format!("tenants/current/matchmakingConfigs/{mode}")).msg(4, &player))
-        .into_bytes();
-    let reply = unary(&mut p.npln, CREATE, Some(&p.token), &body).await;
-    let name = wire::str_field(&reply, 1).unwrap().unwrap();
-    let ticket = format!("tenants/current/matchmakingTickets/{}", name.rsplit('/').next().unwrap());
-    let (track, _send) = Replies::open(&mut p.npln, TRACK, Some(&p.token), &Msg::new().bytes(1, &ticket).into_bytes(), true).await;
-    track
-}
-
-fn session_of(assignment: &[u8]) -> String {
-    let s = wire::bytes_field(assignment, 7).unwrap().unwrap();
-    wire::str_field(s, 1).unwrap().unwrap()
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn two_players_reach_a_session_through_the_real_process() {
     let (lobby, cert) = start();
-    let mut a = sign_in(&lobby, &cert, "dev").await;
+    let mut a = sign_in(lobby.npln, &cert, "dev").await;
     product::install(mkwmp_rules::PRODUCT);
-    let mut b = sign_in(&lobby, &cert, &lobby::users::second_local_token()).await;
+    let mut b = sign_in(lobby.npln, &cert, &lobby::users::second_local_token()).await;
     assert_ne!(a.uid, b.uid);
 
     let mut ta = search(&mut a, "Battle24").await;
@@ -330,18 +196,6 @@ async fn two_players_reach_a_session_through_the_real_process() {
     drop(b);
 }
 
-/// Seat server JSON over plain HTTP/1.1 (std only; the test needs nothing fancy).
-fn seat_call(port: u16, method: &str, path: &str, bearer: Option<&str>, body: &str) -> serde_json::Value {
-    use std::io::{Read, Write};
-    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let auth = bearer.map(|b| format!("authorization: Bearer {b}\r\n")).unwrap_or_default();
-    write!(s, "{method} {path} HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\n{auth}content-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).unwrap();
-    let mut out = String::new();
-    s.read_to_string(&mut out).unwrap();
-    let body = out.split_once("\r\n\r\n").map(|x| x.1).unwrap_or("");
-    serde_json::from_str(body).unwrap_or(serde_json::Value::Null)
-}
-
 /// The mod's version a seat asks with: the server's own.
 const MOD: &str = env!("CARGO_PKG_VERSION");
 /// The configured minimum (`[seats] min_mod_version`): since 2.0.18 the only one, below the server's own release.
@@ -358,8 +212,8 @@ async fn roster_sync_ends_a_dropped_seat() {
         let ticket = v["ticket"]["token"].as_str().expect("seated with a ticket").to_string();
         tickets.push((v["sessionId"].as_str().unwrap().to_string(), v["sessionKey"].as_str().unwrap().to_string(), ticket));
     }
-    let _a = sign_in(&lobby, &cert, &tickets[0].2).await;
-    let _b = sign_in(&lobby, &cert, &tickets[1].2).await;
+    let _a = sign_in(lobby.npln, &cert, &tickets[0].2).await;
+    let _b = sign_in(lobby.npln, &cert, &tickets[1].2).await;
     // A sync confirms both alive; then Ana's seat is dropped at the seat server.
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert!(!lobby.log.lock().unwrap().contains("seat no longer alive"));
@@ -386,7 +240,7 @@ async fn a_status_page_reads_the_race_and_its_course() {
     for name in ["Ana", "Bia"] {
         let pin = seat_call(p, "POST", "/seat/v1/profiles", None, &format!(r#"{{"name":"{name}"}}"#))["pin"].as_str().unwrap().to_string();
         let v = seat_call(p, "POST", "/seat/v1/sessions", None, &format!(r#"{{"name":"{name}","pin":"{pin}","modVersion":"{MOD}"}}"#));
-        players.push(sign_in(&lobby, &cert, v["ticket"]["token"].as_str().expect("seated with a ticket")).await);
+        players.push(sign_in(lobby.npln, &cert, v["ticket"]["token"].as_str().expect("seated with a ticket")).await);
     }
     let mut tracks = vec![];
     for player in &mut players {
@@ -439,8 +293,30 @@ async fn a_status_page_reads_the_race_and_its_course() {
 
     let l = listed(|l| l["state"] == "racing").await;
     assert_eq!((l["kind"].as_str(), l["state"].as_str(), l["course"].as_u64()), (Some("race"), Some("racing"), Some(2876346275)), "{l}");
-    assert!(l["raceStartedAt"].as_u64().is_some(), "{l}");
+    assert!(l["raceStartedAt"].as_u64().is_some() && l["raceEndedAt"].is_null(), "{l}");
+    let words: Vec<&str> = l.as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(words, ["capacity", "course", "kind", "players", "raceEndedAt", "raceStartedAt", "state"], "exactly what status pages read");
     assert_eq!(seat_call(p, "GET", "/seat/v1/lobbies", None, "")["error"]["code"], "FORBIDDEN");
+
+    // The game asks for the result, both report the same order, and the race is over.
+    let listen = Msg::new().bytes(1, "userSessions/current/targets/5").msg(3, &Msg::new().bytes(1, "docs/@@RefereeResult"));
+    let (kus, keep) = &mut streams[0];
+    keep.send_data(frame(&Msg::new().bytes(1, "userSessions/current").msg(3, &Msg::new().msg(1, &listen)).0), false).unwrap();
+    let result = loop {
+        let m = kus.next(Duration::from_secs(5)).await.expect("the result's document");
+        let name = b"docs/@@RefereeResult/";
+        if let Some(at) = m.windows(name.len()).position(|w| w == name) {
+            break String::from_utf8(m[at + name.len()..at + name.len() + 36].to_vec()).unwrap();
+        }
+    };
+    let order = Fields::new().with("result", Value::List(vec![Value::Int(0), Value::Int(1)]));
+    for (a, ussid) in players.iter().zip(&ussids) {
+        let doc = Msg::new().bytes(1, format!("docs/@@RefereeReport/{result}/User/{ussid}")).msg(2, &order.encode());
+        let body = Msg::new().msg(1, &Msg::new().msg(1, &Msg::new().msg(1, &doc))).into_bytes();
+        unary(&mut gs, WRITE, Some(&a.token), &body).await;
+    }
+    let l = listed(|l| l["state"] == "choosing").await;
+    assert!(l["raceEndedAt"].as_u64().is_some() && l["raceStartedAt"].is_null() && l["course"].is_null(), "{l}");
     let log = lobby.log.lock().unwrap().clone();
     assert!(log.contains("total_player_count 2, course_id 2876346275"), "{log}");
 }
@@ -484,8 +360,8 @@ async fn voice_relay_gives_matchmade_lobbies_no_voice() {
     let x = udp("mkw1.bogus.ticket");
     assert!(recv(&x).is_none());
 
-    let mut pa = sign_in(&lobby, &cert, &tickets[0]).await;
-    let mut pb = sign_in(&lobby, &cert, &tickets[1]).await;
+    let mut pa = sign_in(lobby.npln, &cert, &tickets[0]).await;
+    let mut pb = sign_in(lobby.npln, &cert, &tickets[1]).await;
     let mut ta = search(&mut pa, "Battle24").await;
     let mut tb = search(&mut pb, "Battle24").await;
     ta.next(Duration::from_secs(5)).await.expect("assignment for A");

@@ -206,7 +206,7 @@ Everything builds from this repository. Releases are built by hand from the same
 
 | Part | Needs |
 | --- | --- |
-| Server (`rust/`) | [Rust](https://rustup.rs) stable. The protobuf compiler is vendored. [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) for cross builds |
+| Server (`rust/`) | [Rust](https://rustup.rs) stable, 1.89 or newer. The protobuf compiler is vendored. [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) for cross builds |
 | MKWRecompMP mod (`native/`) | [Zig](https://ziglang.org) 0.15 and Python 3 |
 
 **MKWRecompMP mod**
@@ -232,12 +232,12 @@ The PS5 build defines `MKWMP_BUILTIN`. It has its own platform files (`plat_*_ps
 
 **Server**
 
-The server's engine is [NobodyPlaysLonelyNow](https://github.com/InfinityMP/NobodyPlaysLonelyNow), a git submodule in `npln/`.
+The server's seats and program are [NobodyPlaysLonelyNow](https://github.com/InfinityMP/NobodyPlaysLonelyNow)'s, a git submodule in `npln/`; the game's protocol is [npln-protocol](https://github.com/anarqz/npln-protocol), which cargo fetches.
 
 ```sh
 git submodule update --init      # once, and after a pull that moves it
 cargo build --release --manifest-path rust/Cargo.toml -p mkwmp
-# -> rust/target/release/server   (host | seat | lobby | keygen | admin; beholder: the older v1 directory)
+# -> rust/target/release/server   (host | seat | lobby | keygen | admin)
 
 # static Linux binary for a VM, from macOS, Windows or Linux (x86_64 or aarch64):
 cargo zigbuild --release --manifest-path rust/Cargo.toml -p mkwmp --target x86_64-unknown-linux-musl
@@ -258,7 +258,9 @@ docker build -f deploy/docker/Dockerfile -t ghcr.io/infinitymp/mkwrecompmp-serve
 python native/probe/build_plugin.py --test-ui                 # the mod's pages, online core and updater (Windows or Linux)
 python native/probe/build_plugin.py --test                    # the plugin against a fake mkw-recomp (Linux)
 cargo test --manifest-path rust/Cargo.toml --workspace         # server: the game's rules, end-to-end runs of the real binary
-cargo test --manifest-path npln/rust/Cargo.toml --workspace    # the engine
+cargo test --manifest-path npln/rust/Cargo.toml --workspace    # the seat server and the server program
+# a released server's files, settings and players on this one, and back (needs that release's server program):
+MKWMP_PREVIOUS_SERVER=<server> cargo test --manifest-path rust/Cargo.toml -p mkwmp --test previous_release
 ```
 
 ## Repository layout
@@ -266,9 +268,9 @@ cargo test --manifest-path npln/rust/Cargo.toml --workspace    # the engine
 | Path | What's there |
 | --- | --- |
 | [`native/`](native) | the MKWRecompMP mod for mkw-recomp (`probe`), and the voice and camera libraries |
-| [`rust/mkwmp`](rust/mkwmp) | the server binary `server`: `host`, `seat`, `lobby`, `keygen`, `admin`, and `beholder`, the older v1 directory (the public one is [InfinityMP/beholder](https://github.com/InfinityMP/beholder)) |
+| [`rust/mkwmp`](rust/mkwmp) | the server binary `server`: `host`, `seat`, `lobby`, `keygen`, `admin` |
 | [`rust/rules`](rust/rules) | MKW's rules for the server: game versions, the referee, friend rooms, groups |
-| `npln/` | the shared engine (git submodule): accounts and friends, seats and the queue, the lobby, its transport, the server directory, and the protocol definitions |
+| `npln/` | shared code (git submodule): seats and the queue, the server program, and the mod's client of both |
 | [`config/`](config) | example server configuration |
 | `compose.yaml`, [`deploy/`](deploy) | the server image (Dockerfile, entrypoint), its Compose stack with Caddy, systemd units, the cloud setup script |
 | [`assets/`](assets) | MKWRecompMP's art: logos, banners, illustrations, icons, fonts and screenshots |

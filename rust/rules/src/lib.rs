@@ -403,7 +403,7 @@ impl SessionRules for WorldSession {
     fn in_event(&self) -> bool {
         self.referee.in_event()
     }
-    fn course(&self) -> Option<u32> {
+    fn map(&self) -> Option<u32> {
         self.referee.course()
     }
     fn keeps(&self, name: &str) -> bool {

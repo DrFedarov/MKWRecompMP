@@ -322,8 +322,8 @@ To move a server the script installed to the image later, see 1.7.
 
 8. **Optional: your privacy policy and the server list.**
    - `[privacy] file = "/opt/mkwmp/config/privacy.md"`: the policy your players accept in the mod (`GET /privacy`). Without it they see a generic default. `enforce = true` refuses seats, friends and reports to players who haven't accepted the current text.
-   - `[announce] beholder_url` + `endpoint` (your public `https://` seat API URL) lists your server in a beholder's server browser. Set `key_file = "/var/lib/mkwmp/beholder-ed25519.key"`: the unit's `/opt/mkwmp/keys` is read-only and the key is made on first start. The public beholder is `https://beholder.infinitymp.dev`; its API is in [InfinityMP/beholder](https://github.com/InfinityMP/beholder/blob/main/docs/API.md).
-   - To run a beholder yourself, use [InfinityMP/beholder](https://github.com/InfinityMP/beholder), the one behind the public list. The server announces itself over its v2 API, and over v1 only if the beholder answers 404 to v2. `server beholder` (`config/beholder.toml`) is the older directory built into this program: it only knows v1.
+   - `[announce] beholder_url` + `endpoint` (your public `https://` seat API URL) lists your server in a beholder's server browser. Set `key_file = "/var/lib/mkwmp/beholder-ed25519.key"`: the server makes the key on first start and keeps two more files beside it (`.sdk`, `.sdk.network`), so its folder must be writable, and the unit's `/opt/mkwmp/keys` is read-only. The public beholder is `https://beholder.infinitymp.dev`; its API is in [InfinityMP/beholder](https://github.com/InfinityMP/beholder/blob/main/docs/API.md).
+   - To run a beholder yourself, use [InfinityMP/beholder](https://github.com/InfinityMP/beholder), the one behind the public list. The server announces itself over its v2 API.
    - `[identity]` uses an Identity Provider's accounts: section 4.
 
 ## 4. Accounts from an Identity Provider (optional)
