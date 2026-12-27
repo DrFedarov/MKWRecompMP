@@ -86,6 +86,14 @@ static const struct {
 MKWMP_STR_TABLE(kLobby, kLobbyEn)
 #define kLobby (*kLobby_get_())
 
+// A player with an Infinity account reports to Infinity's team, not to the server's host (page_report.c says the same).
+static int to_infinity(void) {
+    OnlineSnapshot s;
+    online_core_snapshot(&s);
+    return s.infinity;
+}
+static const char *infinity_text(void) { return TR("report.infinity", "Tell Infinity's team on Discord who it was and what happened."); }
+
 // ---- what both pages and the hooks need
 int mkwmp_lobby_debug(void) {
     static int32_t known;   // 0: not asked; 1: off; 2: on
@@ -254,7 +262,7 @@ static void build_lobby(const MkwUiBuilder *b, void *user) {
     if (mkwmp_report_offered()) {
         ReportView rv;
         report_view(&rv);
-        if (b->row_action(b, "lb.report", kLobby.report, rv.has_open ? kLobby.report_waiting : NULL, kLobby.report_desc))
+        if (b->row_action(b, "lb.report", kLobby.report, rv.has_open ? kLobby.report_waiting : NULL, to_infinity() ? infinity_text() : kLobby.report_desc))
             mkwmp_page_report_open(NULL, NULL);
     }
 }
@@ -343,20 +351,21 @@ static void build_player_lobby(const MkwUiBuilder *b) {
     }
     b->list_end(b);
     if (m->local) return;   // nobody reports themselves
+    const int infinity = to_infinity();
     if (mkwmp_can_report_to_host(v->server, m->name, m->local)) {
-        if (b->button(b, "pl.report", kLobby.host, MKW_UI_BUTTON_PRIMARY)) {
+        if (b->button(b, "pl.report", infinity ? kLobby.report : kLobby.host, MKW_UI_BUTTON_PRIMARY)) {
             lobby_report_brief(m, SEATAPI_REPORT_DETAILS_MAX, g_text, sizeof g_text);
             mkwmp_page_report_open(m->name, g_text);
             return;
         }
-        b->text(b, MKW_UI_TONE_DIM, kLobby.host_caption);
+        b->text(b, MKW_UI_TONE_DIM, infinity ? infinity_text() : kLobby.host_caption);
     }
     if (!can_copy()) {
         b->text(b, MKW_UI_TONE_DIM, kLobby.no_clipboard);
-    } else if (b->row_action(b, "pl.copy", kLobby.copy, NULL, kLobby.copy_mkwmp)) {
+    } else if (b->row_action(b, "pl.copy", kLobby.copy, NULL, infinity ? infinity_text() : kLobby.copy_mkwmp)) {
         // the report goes to the clipboard and nowhere else: the line says who to send it to
         lobby_report_text(v, m, mkwmp_ui_version(), lobby_now_ms(), g_text, sizeof g_text);
-        copy_note(copy_text(g_text), v->server);
+        copy_note(copy_text(g_text), infinity ? "" : v->server);
     }
     note_line(b);
 }

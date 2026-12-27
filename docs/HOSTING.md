@@ -65,8 +65,8 @@ Outbound traffic must stay open: the VM downloads the image, and a public server
 Install Docker with its Compose plugin ([Docker's guide](https://docs.docker.com/engine/install/); on a fresh VM, `curl -fsSL https://get.docker.com | sh` does it), then:
 
     mkdir mkwmp && cd mkwmp
-    curl -fsSLO https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/compose.yaml
-    curl -fsSL -o .env https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/.env.example
+    curl -fsSLO https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/compose.yaml
+    curl -fsSL -o .env https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/.env.example
     nano .env                         # MKWMP_PUBLIC_IP, the name, the seat count; public or private (1.3)
     docker compose up -d
 
@@ -120,7 +120,7 @@ Behind a reverse proxy of your own instead, leave `MKWMP_DOMAIN` empty and set `
 ### 1.5 Updates, backups, logs
 
 - **Update:** `docker compose pull && docker compose up -d`. It keeps gamertags, friends and keys. Restarting the lobby doesn't end running games. To stay on a given release, set `MKWMP_VERSION` (e.g. `2.0.7`) in `.env`.
-- **Check an image** (optional): each one carries a signed record of the workflow run that built it from this repository. With the GitHub CLI: `gh attestation verify oci://ghcr.io/infinitymp/mkwrecompmp-server:latest -R InfinityMP/MKWRecompMP`.
+- **Check an image** (optional, from 2.1.0 on): each one carries a signed record of the workflow run that built it from this repository. With the GitHub CLI: `gh attestation verify oci://ghcr.io/infinitymp/mkwrecompmp-server:latest -R anarqz/MKWRecompMP`.
 - **Backup:** the `mkwmp-data` volume is everything. `registry.db` holds gamertags, PIN hashes and friends; `vr.db` (the lobby's) every player's VR; `keys/` is your server's identity (the ticket key, the lobby's certificate, the directory key). For a consistent copy, stop the server first:
 
       docker compose stop server
@@ -163,7 +163,7 @@ when a release breaks older mods, and its notes then say which minimum to set. `
 that minimum: an older mod gets no seat, and mods from 2.0.8 or before (they don't send their version) are refused too.
 The player's mod opens a page that says to update, with the Update button. Offline play still works. Players who
 already have a seat keep it until they leave. `[seats] latest_mod_url =
-"https://api.github.com/repos/InfinityMP/MKWRecompMP/releases/latest"` makes the server read the newest release every
+"https://api.github.com/repos/anarqz/MKWRecompMP/releases/latest"` makes the server read the newest release every
 10 minutes and require it (a forced update with every release); the higher of the two applies, and a test version
 (`-rc.N`) above it is let in. `[seats] allow_dev_mods = true` seats
 development builds of the mod (version `dev`): use it on test servers only.
@@ -200,7 +200,7 @@ A VM set up with `deploy-mkwmp-server.sh` (3.1) has the program in `/opt/mkwmp` 
 
 ## 2. On your PC, without Docker: `server host`
 
-Docker Desktop on Windows and macOS can't run the server: even with host networking on, every connection reaches the container from `127.0.0.1` (measured on Windows, TCP and UDP), so the lobby can't tell players apart. On a PC, run the program itself: download `mkwmp-server-<version>.zip` from the [latest release](https://github.com/InfinityMP/MKWRecompMP/releases/latest), which holds `server.exe` (Windows), `server` (Linux x86-64) and `server-aarch64` (Linux aarch64), or build it as in the README's "Build it yourself". Put it in a folder of its own and run it with no arguments; on Windows you can double-click `server.exe`. It runs the same as `server host`:
+Docker Desktop on Windows and macOS can't run the server: even with host networking on, every connection reaches the container from `127.0.0.1` (measured on Windows, TCP and UDP), so the lobby can't tell players apart. On a PC, run the program itself: download `mkwmp-server-<version>.zip` from the [latest release](https://github.com/anarqz/MKWRecompMP/releases/latest), which holds `server.exe` (Windows), `server` (Linux x86-64) and `server-aarch64` (Linux aarch64), or build it as in the README's "Build it yourself". Put it in a folder of its own and run it with no arguments; on Windows you can double-click `server.exe`. It runs the same as `server host`:
 
 1. **First run:** it asks for the IPv4 address players reach this machine at.
    - **Friends over the internet:** your public IP. Also forward the ports below on your router to this PC.
@@ -224,7 +224,7 @@ A server run this way is not in the public server list unless you add `--beholde
 On Ubuntu 22.04+ or Debian 12+ (x86-64 or aarch64), with the ports from 1.1 open in the cloud firewall (1.1 also shows how to make a VM), the script installs the release's server under systemd, without Docker. Log in and run it as root:
 
     ssh root@<public IPv4>
-    curl -fsSL https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh | sudo bash
+    curl -fsSL https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh | sudo bash
 
 It asks for the server name and region, then:
 
@@ -239,7 +239,7 @@ At the end it prints the address players use: `http://<public IPv4>:7000`.
 
 Without questions (all optional):
 
-    curl -fsSL https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh | sudo bash -s -- \
+    curl -fsSL https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh | sudo bash -s -- \
       --name "Friday kart" --region eu-west --capacity 24 --yes
 
 | Option | |

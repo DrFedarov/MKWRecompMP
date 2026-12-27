@@ -36,7 +36,7 @@
 #define START_INSTALL "Update"
 #endif
 // The text that ends every refusal or failure of the updater: the way by hand, for the release found (1.1.0 here)
-#define BY_HAND "Install it by hand: download mkwmp-mod-1.1.0.zip from github.com/InfinityMP/MKWRecompMP/releases and import it in the Mods page."
+#define BY_HAND "Install it by hand: download mkwmp-mod-1.1.0.zip from github.com/anarqz/MKWRecompMP/releases and import it in the Mods page."
 
 static char g_text[16384], g_base[128], g_mod[700];
 static int g_quits;

@@ -73,6 +73,7 @@
     "src/ui/page_whatsnew.c",
     "src/ui/page_community.c",
     "src/ui/page_support.c",
+    "src/ui/clean.c",
     "src/pace.c",
     "src/ui/pacewatch.c",
     "src/ui/natwatch.c",
@@ -100,7 +101,7 @@
     "NPLN_RETIRED_SERVER=\"https://mkw.anarqz.dev,http://216.238.102.237:7000,https://mkwrecompmp.anarqz.dev\"",
     "INFINITY_PRODUCT_ID=\"mkwmp\"",
     "INFINITY_PRODUCT_NAME=\"MKWRecompMP\"",
-    "INFINITY_PRODUCT_REPO=\"InfinityMP/MKWRecompMP\"",
+    "INFINITY_PRODUCT_REPO=\"anarqz/MKWRecompMP\"",
     "INFINITY_PRODUCT_ENV=\"MKWMP\"",
     "INFINITY_PRODUCT_RELEASE_KEY=\"release1:Zuvb-AuF9DcXEzXRSu49EFrb2ilCQnJl1e4ApQJI9Dw\"",
     "MKWMP_APP_ID=\"app_mkwmp_07d6474bae26a23ffdd686ee\""

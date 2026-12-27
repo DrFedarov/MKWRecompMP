@@ -15,21 +15,21 @@ with friends, voice chat and camera.
 <br>
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/gDuReeg3TG)
-[![Latest release](https://img.shields.io/github/v/release/InfinityMP/MKWRecompMP?style=for-the-badge&logo=github&label=release&color=1553FA)](https://github.com/InfinityMP/MKWRecompMP/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/InfinityMP/MKWRecompMP/total?style=for-the-badge&color=00B4D8)](https://github.com/InfinityMP/MKWRecompMP/releases)
-[![License: AGPL-3.0](https://img.shields.io/github/license/InfinityMP/MKWRecompMP?style=for-the-badge&color=7B61FF)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/InfinityMP/MKWRecompMP?style=for-the-badge&color=F5A623)](https://github.com/InfinityMP/MKWRecompMP/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/anarqz/MKWRecompMP?style=for-the-badge&logo=github&label=release&color=1553FA)](https://github.com/anarqz/MKWRecompMP/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/anarqz/MKWRecompMP/total?style=for-the-badge&color=00B4D8)](https://github.com/anarqz/MKWRecompMP/releases)
+[![License: AGPL-3.0](https://img.shields.io/github/license/anarqz/MKWRecompMP?style=for-the-badge&color=7B61FF)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/anarqz/MKWRecompMP?style=for-the-badge&color=F5A623)](https://github.com/anarqz/MKWRecompMP/stargazers)
 
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux%20%26%20Steam%20Deck-x64-1A9FFF?style=flat-square&logo=linux&logoColor=white)
 ![mkw-recomp](https://img.shields.io/badge/mkw--recomp-0.1.21%2B-E4002B?style=flat-square)
 ![Rust](https://img.shields.io/badge/server-Rust-B7410E?style=flat-square&logo=rust&logoColor=white)
 
-**[Download the mod](https://github.com/InfinityMP/MKWRecompMP/releases/latest)** ·
+**[Download the mod](https://github.com/anarqz/MKWRecompMP/releases/latest)** ·
 **[Install guide](docs/MKW-RECOMP.md)** ·
 **[Host a server](docs/HOSTING.md)** ·
 **[What's new](CHANGELOG.md)** ·
-**[Report a bug](https://github.com/InfinityMP/MKWRecompMP/issues/new/choose)** ·
+**[Report a bug](https://github.com/anarqz/MKWRecompMP/issues/new/choose)** ·
 **[Discord](https://discord.gg/gDuReeg3TG)**
 
 <br>
@@ -98,7 +98,7 @@ You need **[mkw-recomp](https://github.com/adriadam10/mkw-recomp/releases/latest
 
 Up to version 2.0.2 the mod was called **MKWMP**: an older version shows under that name in Mods.
 
-1. Download **`mkwmp-mod-<version>.zip`** from the [latest release](https://github.com/InfinityMP/MKWRecompMP/releases/latest).
+1. Download **`mkwmp-mod-<version>.zip`** from the [latest release](https://github.com/anarqz/MKWRecompMP/releases/latest).
 2. Extract it into mkw-recomp's **`mods`** folder, so you get `mods/mkwmp/mod.json`. (Or use mkw-recomp's **Mods › Installed › Import zip**.)
 3. Start mkw-recomp, make sure **MKWRecompMP** is on in Mods, and sign in with Discord in **Mods › MKWRecompMP › Options › Account**. Started from the Infinity Launcher you're signed in already. The official server is chosen for you; the others are in the same place.
 4. Press **Play** and go to Online Play.
@@ -117,8 +117,8 @@ The whole server is one program, **`server`**, published with every release in `
 On any Linux machine with Docker, x86-64 or 64-bit ARM (a cloud VM for about US$5 a month, a home server, a NAS):
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/compose.yaml
-curl -fsSL -o .env https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/.env.example
 nano .env               # MKWMP_PUBLIC_IP, and MKWMP_ANNOUNCE=true for a public server
 docker compose up -d
 ```
@@ -136,7 +136,7 @@ Without Docker:
 
 | Where | How | Good for |
 | --- | --- | --- |
-| **A cloud VM** (Ubuntu 22.04+ or Debian 12+, x86-64 or aarch64) | `curl -fsSL https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh \| sudo bash` | a public server under systemd; optional HTTPS with `--domain` |
+| **A cloud VM** (Ubuntu 22.04+ or Debian 12+, x86-64 or aarch64) | `curl -fsSL https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh \| sudo bash` | a public server under systemd; optional HTTPS with `--domain` |
 | **Your own PC** (Windows or Linux) | unzip `mkwmp-server-<version>.zip`, run `server.exe` (or `./server` / `./server-aarch64`) | friends and LAN parties |
 
 The cloud script checks the download against the release's signed checksums, installs two systemd services (`mkwmp-seat` and `mkwmp-lobby`), opens the firewall, writes a privacy policy template for you to edit, and lists the server in the public directory (`--no-announce` keeps it out).
@@ -243,8 +243,6 @@ cargo build --release --manifest-path rust/Cargo.toml -p mkwmp
 # static Linux binary for a VM, from macOS, Windows or Linux (x86_64 or aarch64):
 cargo zigbuild --release --manifest-path rust/Cargo.toml -p mkwmp --target x86_64-unknown-linux-musl
 cargo zigbuild --release --manifest-path rust/Cargo.toml -p mkwmp --target aarch64-unknown-linux-musl
-# or via the helper script (builds into rust/target/release-assets/<tag>/server/):
-tools/release/release.sh server aarch64
 
 # server.exe for Windows, from macOS or Linux:
 cargo zigbuild --release --manifest-path rust/Cargo.toml -p mkwmp --target x86_64-pc-windows-gnu
@@ -292,7 +290,7 @@ MKWMP_PREVIOUS_SERVER=<server> cargo test --manifest-path rust/Cargo.toml -p mkw
 
 ## Reporting a bug
 
-Open an [issue](https://github.com/InfinityMP/MKWRecompMP/issues/new/choose) and fill in the form. Attach the mod's log (`mods/mkwmp/mkwmp.log` in mkw-recomp's folder) and mkw-recomp's (`logs/mkw.log`); after a crash, also `mkwmp-crash.log` and its dump. Never paste your PIN or a token.
+Open an [issue](https://github.com/anarqz/MKWRecompMP/issues/new/choose) and fill in the form. Attach the mod's log (`mods/mkwmp/mkwmp.log` in mkw-recomp's folder) and mkw-recomp's (`logs/mkw.log`); after a crash, also `mkwmp-crash.log` and its dump. Never paste your PIN or a token.
 
 Requests that help obtain or copy games, keys or firmware, unlock paid content or cheat against other players are out of scope ([LEGAL.md](docs/LEGAL.md#out-of-scope)).
 

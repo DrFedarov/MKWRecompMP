@@ -36,7 +36,7 @@ PRODUCT = dict(id="mkwmp", game="mkwrecompmp",
                # resolves, the plain address of 2026-12-06, and its anarqz.dev name (both still answer)
                retired_server="https://mkw.anarqz.dev,http://216.238.102.237:7000,https://mkwrecompmp.anarqz.dev")
 # the names the SDK's parts and the updater take; the release's key is the one SHA256SUMS is signed with (tools/release)
-NAMES = parts.defines(id="mkwmp", name="MKWRecompMP", repo="InfinityMP/MKWRecompMP", env="MKWMP",
+NAMES = parts.defines(id="mkwmp", name="MKWRecompMP", repo="anarqz/MKWRecompMP", env="MKWMP",
                       release_key="release1:Zuvb-AuF9DcXEzXRSu49EFrb2ilCQnJl1e4ApQJI9Dw")
 INCLUDES = [MODCORE / "src", SDK / "include", SDK / "parts" / "include", SDK / "parts" / "updater"]   # after a file's own folder
 DEFINES = product_defines(**PRODUCT) + NAMES + [f'-DMKWMP_APP_ID="{APP_ID}"']

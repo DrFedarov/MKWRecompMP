@@ -9,7 +9,7 @@ const MkwmpDiscordLinkTexts mkwmp_discord_link_en = {
     .title = K("discord_link.title", "Link your Discord account"),
     .heading = K("discord_link.heading", "Your gamertag needs a Discord account"),
     .text = K("discord_link.text", "To play online, link your gamertag to your Discord account. Join the Infinity Discord server, "
-                                   "open the #my-account channel and link your gamertag there with its PIN. Then go online again."),
+                                   "open the #my-account channel and link your gamertag there. Then go online again."),
     .expiry = K("discord_link.expiry", "A gamertag that stays unlinked for 24 hours is deleted."),
     .short_text = K("discord_link.short", "Link your gamertag to your Discord account first: in the Infinity Discord server, open the "
                                           "#my-account channel."),

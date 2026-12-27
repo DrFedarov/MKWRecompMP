@@ -1,8 +1,8 @@
 # Your own mkwmp server: gamertags, friends, seats and the game lobby, in one
 # container.
 #
-#   curl -fsSLO https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/compose.yaml
-#   curl -fsSL -o .env https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/.env.example
+#   curl -fsSLO https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/compose.yaml
+#   curl -fsSL -o .env https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/.env.example
 #   nano .env                 # set MKWMP_PUBLIC_IP
 #   docker compose up -d
 #

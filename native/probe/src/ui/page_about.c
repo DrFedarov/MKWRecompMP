@@ -21,7 +21,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define REPO_URL "https://github.com/InfinityMP/MKWRecompMP"
+#define REPO_URL "https://github.com/anarqz/MKWRecompMP"
 #define CREATOR "Alexandre (anarqz)"
 // NobodyPlaysLonelyNow's attribution line and its license (npln/ADDITIONAL-TERMS.md, sections 1 and 3): shown as they
 // are, in every language, next to the mod's own license and source.
@@ -57,7 +57,7 @@ static const struct {
     .installed_reopen = K("updates.installed_reopen", "Close the game and start it again to use the new version."),
     .no_package = K("updates.no_package", "This release has no package the mod can install by itself. Update MKWRecompMP the way you installed it."),
     .started = K("updates.started", "Updating to MKWRecompMP %s"),
-    .started_text = K("updates.started_text", "Close the game now. The update is checked and installed once the game is closed, then the game starts again."),
+    .started_text = K("updates.started_text", "Close the game now. The update is checked and installed once the game is closed. If the game doesn't start again by itself then, start it yourself."),
     .check = K("updates.check", "Check now"),
     .channel = K("updates.channel", "Update channel"),
     .channel_desc = K("updates.channel_desc", "Stable: finished versions. Alpha: test versions too (release candidates)."),
@@ -69,7 +69,7 @@ static const struct {
     .license = K("about.license", "License"),
     .agpl = K("about.agpl", "Free software under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later): you "
                             "may use, study, share and change it under that license. It comes with no warranty. Source code: "
-                            "https://github.com/InfinityMP/MKWRecompMP"),
+                            "https://github.com/anarqz/MKWRecompMP"),
     .creator = K("about.creator", "Created by %s and contributors."),
     .not_affiliated = K("about.not_affiliated", "A fan project, not affiliated with or endorsed by the makers of the game. It contains none of the game's files."),
     .links = K("about.links", "Links"),
@@ -111,7 +111,7 @@ static const char *const kUpdateTexts[] = {
     K("update.feed_unreachable", "The release list could not be reached. Check the connection and try again."),
     K("update.feed_http", "The release list could not be read (HTTP %d). Try again later."),
     K("update.feed_bad", "The release list could not be understood."),
-    K("update.by_hand", "Install it by hand: download mkwmp-mod-%s.zip from github.com/InfinityMP/MKWRecompMP/releases and import it in the Mods page."),
+    K("update.by_hand", "Install it by hand: download mkwmp-mod-%s.zip from github.com/anarqz/MKWRecompMP/releases and import it in the Mods page."),
     K("update.no_game", "The mod is not in the game's mods folder, so it cannot update itself."),
     K("update.no_write", "The game's folder cannot be written to, so the mod cannot update itself."),
     K("update.updater_failed", "The updater could not be started. Install MKWRecompMP again to repair it."),
@@ -314,7 +314,7 @@ static void build_about(const MkwUiBuilder *b, void *user) {
     b->text(b, MKW_UI_TONE_DIM, kAbout.not_affiliated);
 
     b->section(b, kAbout.links);
-    if (b->row_action(b, "about.github", kAbout.github, "github.com/InfinityMP/MKWRecompMP", kAbout.github_desc)) ui_open_url(REPO_URL);
+    if (b->row_action(b, "about.github", kAbout.github, "github.com/anarqz/MKWRecompMP", kAbout.github_desc)) ui_open_url(REPO_URL);
     if (b->row_action(b, "about.discord", TR("community.title", "MKWRecompMP on Discord"), "discord.gg/8G8DEZ9Ukr", NULL))
         ui_open_url(MKWMP_COMMUNITY_URL);
 

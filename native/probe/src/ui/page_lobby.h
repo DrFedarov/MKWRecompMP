@@ -6,7 +6,7 @@
 //   online/lobby   Online > Current Lobby: the players of the game's lobby right now (this console's first), each
 //                  with what is known of them ("You", "Suspicious behavior", "Used 3 names"); a player opens "player"
 //   player         one player of the lobby, by their Player ID: the names seen under it, what the cheat checks
-//                  flagged, Report to the Server's Host (an MKWMP server), Copy Report (the clipboard)
+//                  flagged, Report to the Server's Host (Report Abuse with an Infinity account), Copy Report (the clipboard)
 //   report         Report Abuse: the reason (six), details (500 characters), Send; the report that waits, Withdraw
 //
 // The hooks' side: in native mode rosterhook.c and achook.c hand their rosters and flags to mkwmp_lobby_roster and

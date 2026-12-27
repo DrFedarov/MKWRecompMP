@@ -6,7 +6,7 @@ Releases up to 2.0.15 were under the GNU General Public License, version 3 or la
 agreed to the move to the AGPL.
 
 Every release zip ships this file and `LICENSE` next to the binaries, and the server image has them in
-`/usr/share/doc/mkwmp/`. The source of every release is at https://github.com/InfinityMP/MKWRecompMP.
+`/usr/share/doc/mkwmp/`. The source of every release is at https://github.com/anarqz/MKWRecompMP.
 
 ## NobodyPlaysLonelyNow
 

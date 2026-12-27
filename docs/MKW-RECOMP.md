@@ -56,7 +56,7 @@ to Steam as a non-Steam game.
 
 ## 3. Install the MKWRecompMP mod
 
-1. Download **`mkwmp-mod-<version>.zip`** from **[MKWRecompMP's latest release](https://github.com/InfinityMP/MKWRecompMP/releases/latest)** (test versions are on the [release list](https://github.com/InfinityMP/MKWRecompMP/releases), marked *Pre-release*).
+1. Download **`mkwmp-mod-<version>.zip`** from **[MKWRecompMP's latest release](https://github.com/anarqz/MKWRecompMP/releases/latest)** (test versions are on the [release list](https://github.com/anarqz/MKWRecompMP/releases), marked *Pre-release*).
 2. Extract it into the **`mods`** folder of your mkw-recomp game folder (create `mods` if it is not there). You should
    end up with:
 
@@ -109,7 +109,7 @@ together on a controller, as set in **Settings › Controls › Menu shortcut**)
   mkw-recomp's start screen (Windows) there is nothing to close: the next **Play** runs the new version; from the game
   it restarts the game. It also works when `mkw.ini`'s `game_dir` keeps the game's folder apart from `mkw.exe`.
   **Update channel** there picks **Stable** (finished versions) or **Alpha** (test versions too).
-  New versions are also on [MKWRecompMP's releases](https://github.com/InfinityMP/MKWRecompMP/releases).
+  New versions are also on [MKWRecompMP's releases](https://github.com/anarqz/MKWRecompMP/releases).
 - **mkw-recomp** offers its own updates on its start screen (**Update to vX**). The mod runs on any mkw-recomp from
   0.1.20 on, also releases newer than the last one it was checked on (its log says so); a newer game version (after
   1.9.0) stays offline until a mod release supports it.
@@ -135,5 +135,5 @@ folder gone. On Windows, also remove the launcher's shortcuts (Start menu, deskt
   zip again; an antivirus may have taken the file away.
 - **A gamertag you haven't used for long**: it expires after 365 days at Infinity, or 30 days on a server with its own
   accounts (its host can change that). It comes back with its PIN, unless someone else registered it.
-- Anything else: open an [issue](https://github.com/InfinityMP/MKWRecompMP/issues) with `mods/mkwmp/mkwmp.log` and mkw-recomp's
+- Anything else: open an [issue](https://github.com/anarqz/MKWRecompMP/issues) with `mods/mkwmp/mkwmp.log` and mkw-recomp's
   `logs/mkw.log` from the game folder.

@@ -3,7 +3,7 @@
 or to a real server.
 
     fake_release.py serve <port file>   a release list and a seat status on 127.0.0.1:
-        GET /<scenario>/repos/InfinityMP/MKWRecompMP/releases   the list of that scenario (SCENARIOS)
+        GET /<scenario>/repos/anarqz/MKWRecompMP/releases   the list of that scenario (SCENARIOS)
         GET /min/<version>/seat/v1/status             a seat status with minModVersion (version "none": without)
         GET /hits                                     how many lists were asked for
 """
@@ -65,7 +65,7 @@ def serve(port_file):
             parts = path.strip("/").split("/")
             if path == "/hits":
                 return self.answer(200, {"hits": hits[0]})
-            if path.endswith("/repos/InfinityMP/MKWRecompMP/releases") and len(parts) == 5:
+            if path.endswith("/repos/anarqz/MKWRecompMP/releases") and len(parts) == 5:
                 hits[0] += 1
                 if parts[0] == "broken":
                     return self.answer(500, {"message": "down"})
