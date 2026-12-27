@@ -165,7 +165,7 @@ static void p_qr(void *user, const uint8_t *squares, uint32_t size) {
 #undef B
 
 static void say_note(const MkwUiBuilder *b) {
-    char note[256];
+    char note[640];
     int failed = 0;
     if (net_note(note, sizeof note, &failed)) b->text(b, failed ? MKW_UI_TONE_ERROR : MKW_UI_TONE_NORMAL, note);
 }
@@ -189,7 +189,10 @@ static void infinity_part(const MkwUiBuilder *b) {
         .play = b->host == MKW_UI_HOST_GAME && API_HAS_C(g_api, menu_open) ? p_play : NULL,   // the start screen has its own Play
     };
     infinity_page(inf, &ui);
+    InfinityAccount a = {.size = sizeof a};
+    const int held = infinity_account(inf, &a) == INFINITY_OK && a.state == INFINITY_ACCOUNT_HELD;
     net_release();
+    if (held) b->text(b, MKW_UI_TONE_NORMAL, TR("inf.held", "If this should be over by now, sign out and sign in again."));
 }
 
 // ---- a server with accounts of its own

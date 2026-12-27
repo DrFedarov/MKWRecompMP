@@ -10,6 +10,10 @@
 //   leaves   signs out while the game is online, for longer than the server takes to ask Infinity about its players
 //   other    the game went online as somebody else
 //   own      plays on a server with accounts of its own, as with 2.0.21: Infinity's account is not used there
+//   away     plays on a server that Infinity doesn't list
+//   wary     has set nothing up, and presses Join on that friend: nothing changes, and the address is said
+//   stale    the game was started for a server that isn't in the list (INFINITY_PLAY): the same
+//   sent     the game was started for one that is: it is taken, and named
 #undef NDEBUG
 #include "fake_ui.h"
 
@@ -92,7 +96,7 @@ int main(int argc, char **argv) {
         fake_ui_setting("pin_name", "Rafa");
         fake_ui_setting("pin", "222222");
         fake_ui_setting("consent18", "1");
-    } else if (!ROLE("guest") && !ROLE("fresh")) {   // what 2.0.21 leaves
+    } else if (!ROLE("guest") && !ROLE("fresh") && !ROLE("wary") && !ROLE("stale") && !ROLE("sent")) {   // what 2.0.21 leaves
         fake_ui_setting("server", server);
         fake_ui_setting("identity", identity);
         fake_ui_setting("identity_name", "Infinity");
@@ -104,11 +108,12 @@ int main(int argc, char **argv) {
     assert(mkwmp_ui_start(fake_ui_api(), "2.1.0") && !net_missing());
     SeatReply r;
 
-    if (ROLE("host") || ROLE("refused") || ROLE("leaves") || ROLE("other")) {
-        const char *me = ROLE("host") ? "Ann" : ROLE("refused") ? "Bob" : "Dan";
+    if (ROLE("host") || ROLE("refused") || ROLE("leaves") || ROLE("other") || ROLE("away")) {
+        const char *me = ROLE("host") || ROLE("away") ? "Ann" : ROLE("refused") ? "Bob" : "Dan";
         uint64_t from = plat_ms();
         assert(go_online() && g_cfg.infinity && !strcmp(g_cfg.name, me));   // at once: signed in already, by 2.0.21 or the Launcher
         if (ROLE("other")) snprintf(g_cfg.name, sizeof g_cfg.name, "Ann"), seatd_start(&g_cfg);
+        if (ROLE("leaves")) snprintf(g_cfg.name, sizeof g_cfg.name, "dAN"), seatd_start(&g_cfg);   // the same gamertag
         r = seat();
         if (ROLE("refused")) {
             assert(r.state == SEAT_REFUSED && r.message[0] && !strstr(r.message, "://"));
@@ -158,6 +163,26 @@ int main(int argc, char **argv) {
         WAIT(20000, ACCOUNT("Alive") && is("server", server) && is("identity", identity));
         assert(go_online() && !strcmp(g_cfg.name, "Dan") && seat().state == SEAT_SEATED);
         printf("%s: picked a server of the list, seated as Dan\n", role);
+    } else if (ROLE("away")) {
+        for (int i = 0; i < 40; i++) plat_sleep_ms(1000), assert(seat().state == SEAT_SEATED);
+    } else if (ROLE("wary")) {
+        WAIT(30000, FRIENDS("list_item fr.f.Ann") && strstr(g_text, "[Join|"));
+        fake_ui_press_action("fr.f.Ann", 0);
+        snprintf(line, sizeof line, "the server to join is %s, which isn't in the server list.", server);
+        WAIT(20000, FRIENDS(line));
+        assert(TOLD(line) && is("server", "") && is("identity", "") && !net_choosing());
+        plat_sleep_ms(2000);
+        assert(is("server", "") && is("identity", ""));
+        printf("%s: didn't follow a friend to a server that isn't listed\n", role);
+    } else if (ROLE("stale")) {
+        WAIT(20000, TOLD("the server to join is http://nobody.localhost:9, which isn't in the server list."));
+        plat_sleep_ms(2000);
+        assert(is("server", "") && is("identity", ""));
+        printf("%s: stayed\n", role);
+    } else if (ROLE("sent")) {
+        snprintf(line, sizeof line, "(%s)", strstr(server, "://") + 3);
+        WAIT(20000, is("server", server) && is("identity", identity) && TOLD("Your server has changed") && strstr(g_text, line));
+        printf("%s: changed to the listed server, and named it\n", role);
     } else if (ROLE("nobody") || ROLE("banned")) {
         uint64_t from = plat_ms();
         if (ROLE("nobody")) {
@@ -167,7 +192,7 @@ int main(int argc, char **argv) {
             assert(r.state == SEAT_REFUSED && r.message[0] && !strstr(r.message, "://"));
             printf("%s: \"%s\"\n", role, r.message);
         }
-        if (ROLE("banned")) WAIT(15000, ACCOUNT("banned"));
+        if (ROLE("banned")) WAIT(15000, ACCOUNT("banned") && strstr(g_text, "sign out and sign in again"));
         else WAIT(15000, ACCOUNT("Sign in"));
         assert(!net_is_playing());
         printf("%s: told why, and not seated\n", role);

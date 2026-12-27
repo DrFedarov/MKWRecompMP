@@ -40,8 +40,9 @@ static void (*g_changed)(void);
 static int g_min_gap_ms = 5000, g_ms_per_s = 1000;
 static FriendWatch g_watch;           // the service's thread only
 static uint64_t g_note_until;         // g_lock: when a rate limit's wait ends (plat_ms), for the note's minutes
-static int32_t g_inf_came;            // Infinity told of the list of the account in use
-static uint64_t g_looked, g_busy_since;   // g_lock: a page read the view; an action began
+static int32_t g_inf_came, g_inf_news;   // Infinity told of the list of the account in use; ... since it was last read
+static uint64_t g_looked;             // atomic: a page showed the list
+static uint64_t g_busy_since;         // g_lock: an action began
 static int g_refused;                 // the service's thread: sign-ins refused in a row with this account
 
 void friendsvc_on_events(FriendsvcEvents fn) { g_events = fn; }
@@ -104,11 +105,21 @@ void friendsvc_view(FriendsvcView *out) {
     *out = g_view;
     uint64_t until = g_note_until;
     plat_unlock_shared(&g_lock);
-    __atomic_store_n(&g_looked, plat_ms(), __ATOMIC_RELAXED);
     if (out->note == FRIENDS_E_RATE_LIMITED && until) {   // the wait left now, not the one the server first said
         uint64_t now = plat_ms();
         out->note_seconds = until > now ? (int)((until - now + 999) / 1000) : 0;
     }
+}
+
+enum { LOOK_MS = 10000 };
+static int looking(void) { return plat_ms() - __atomic_load_n(&g_looked, __ATOMIC_RELAXED) < LOOK_MS; }
+void friendsvc_look(void) {
+    const int began = !looking();
+    __atomic_store_n(&g_looked, plat_ms(), __ATOMIC_RELAXED);
+    plat_lock_shared(&g_lock);
+    const int infinity = g_view.infinity;
+    plat_unlock_shared(&g_lock);
+    if (began && infinity && g_wake) plat_event_set(g_wake);
 }
 
 uint32_t friendsvc_rev(void) {
@@ -341,6 +352,7 @@ void friendsvc_invite_dismiss(const char *id) { follow(id, 0); }
 
 void friendsvc_infinity_changed(void) {
     plat_store(&g_inf_came, 1);
+    plat_store(&g_inf_news, 1);
     if (g_wake) plat_event_set(g_wake);
 }
 
@@ -454,6 +466,14 @@ static void infinity_list(void) {
     InfinityAccount a = {.size = sizeof a};
     f[0].size = sizeof f[0], inv[0].size = sizeof inv[0];
     int have = infinity_account(inf, &a) == INFINITY_OK;
+    // it does not say that a list is empty rather than not read yet: a moment online without one is an empty one
+    uint64_t now = plat_ms();
+    if (!g_inf_since) g_inf_since = now;
+    const int known = plat_load(&g_inf_came) || (have && a.online && now - g_inf_since > (uint64_t)(5 * g_ms_per_s));
+    if (!known && !looking()) {
+        net_release();
+        return;
+    }
     int n = infinity_friends(inf, f, CAP), ninv = infinity_invites(inf, inv, FRIENDSVC_INVITES_MAX);
     net_release();
     if (have) snprintf(list.my_avatar_url, sizeof list.my_avatar_url, "%s", strlen(a.avatar_url) < sizeof list.my_avatar_url ? a.avatar_url : "");
@@ -476,10 +496,7 @@ static void infinity_list(void) {
         snprintf(to->name, sizeof to->name, "%s", f[i].name);
         if (strlen(f[i].avatar_url) < sizeof to->avatar_url) snprintf(to->avatar_url, sizeof to->avatar_url, "%s", f[i].avatar_url);
     }
-    // it does not say that a list is empty rather than not read yet: a moment online without one is an empty one
-    uint64_t now = plat_ms();
-    if (!g_inf_since) g_inf_since = now;
-    if (!plat_load(&g_inf_came) && n <= 0 && !(have && a.online && now - g_inf_since > (uint64_t)(5 * g_ms_per_s))) return;
+    if (!known && n <= 0) return;
     list_apply(&list);
     plat_lock(&g_lock);
     g_view.infinity = 1;
@@ -537,14 +554,17 @@ static void service(void *arg) {
             if (pause_ms((uint32_t)(2 * g_ms_per_s))) break;
             continue;
         }
-        if (now.infinity) {   // the SDK keeps the list and says when it changed; asked more often while a page shows it
-            infinity_list();
+        if (now.infinity) {
+            // The SDK keeps the list and says when it changed. Asking it for the list makes it read it from the network every few
+            // seconds: only when it changed, or while a page shows it.
+            if (plat_xchg(&g_inf_news, 0) || looking() || !friendsvc_loaded()) infinity_list();
+            void (*tick)(void) = g_changed;
+            if (tick) tick();
             plat_lock(&g_lock);
             int late = g_view.busy && plat_ms() - g_busy_since > 30000;
             plat_unlock(&g_lock);
             if (late) friendsvc_answered(g_job.name, INFINITY_E_OFFLINE, "");
-            int shown = plat_ms() - __atomic_load_n(&g_looked, __ATOMIC_RELAXED) < 10000;
-            if (pause_ms((uint32_t)((shown || !friendsvc_loaded() ? 2 : 15) * g_ms_per_s))) break;
+            if (pause_ms((uint32_t)((looking() || !friendsvc_loaded() ? 2 : 15) * g_ms_per_s))) break;
             continue;
         }
         uint64_t t = plat_ms();

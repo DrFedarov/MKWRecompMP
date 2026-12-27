@@ -48,6 +48,9 @@ void net_look(void);                    // a page shows the list: it is read aga
 int net_servers(NetServer *out, int cap, int *failed);   // the official ones first, then the nearest; -1: not read yet
 // The player wants to play there: the server is asked who it is, then taken. How it went is net_note's.
 void net_choose(const char *address);
+// Counts up when Infinity says that the friends changed. Asking the library for them makes it read them from the network every
+// few seconds: who only keeps them asks when this moved.
+uint32_t net_friends_rev(void);
 // The server in use says whose accounts it takes: the settings follow it (own.h). At each start.
 void net_follow(void);
 // 1: that server keeps accounts of its own, 0: it takes Infinity's, -1: it has not said yet.

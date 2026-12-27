@@ -96,6 +96,7 @@ typedef struct FriendsvcView {
 } FriendsvcView;
 
 void friendsvc_view(FriendsvcView *out);                // any thread; waits for nothing but a copy (some 21 KB: keep it off small stacks)
+void friendsvc_look(void);                              // a page shows the list: Infinity's is read more often while one does
 uint32_t friendsvc_rev(void);
 void friendsvc_counts(int *online, int *requests);      // for a badge
 int friendsvc_total(void);

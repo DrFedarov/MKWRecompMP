@@ -178,7 +178,8 @@ static void build_mkwmp(const MkwUiBuilder *b, int drawer) {
     const char *const kRequest[] = {kFriends.accept, kFriends.decline};
     const char *const kSent[] = {kFriends.cancel};
     MkwUiIcon lock = ui_icon("globe");
-    char line[300], id[48];
+    char line[640], id[48];
+    friendsvc_look();
     friendsvc_view(&V);
     OnlineSnapshot s;
     online_core_snapshot(&s);

@@ -23,10 +23,10 @@ static PlatLock g_life = PLAT_LOCK_INIT;   // start and stop
 static PlatLock g_lock = PLAT_LOCK_INIT;   // the texts, the list and the server's kind
 static void *g_library;
 static Infinity *volatile g_inf;
-static int32_t g_users, g_stop, g_missing, g_measuring, g_choosing, g_playing, g_known;
+static int32_t g_users, g_stop, g_missing, g_measuring, g_choosing, g_playing, g_known, g_friends_rev;
 static PlatThread *g_events;
 static void (*g_log)(const char *line);
-static char g_note[256], g_pass_why[256];
+static char g_note[640], g_pass_why[256];
 static int g_note_failed;
 static NetServer g_servers[NET_SERVERS];
 static int g_nservers = -1, g_list_failed;
@@ -134,6 +134,7 @@ void net_playing_on(const char *server) {
     net_release();
 }
 int net_is_playing(void) { return plat_load(&g_playing); }
+uint32_t net_friends_rev(void) { return (uint32_t)plat_load(&g_friends_rev); }
 
 // ---- the servers
 static int nearer(const void *x, const void *y) {
@@ -230,7 +231,7 @@ int net_choosing(void) { return plat_load(&g_choosing); }
 static char g_wanted[256];   // g_lock: what the choice that waits is about
 static void choose_job(void *arg) {
     (void)arg;
-    char wanted[256], base[256], now[256] = "", name[80];
+    char wanted[256], base[256], now[256] = "", name[200];
     SeatApiStatus st;
     memset(&st, 0, sizeof st);
     plat_lock_shared(&g_lock);
@@ -247,12 +248,16 @@ static void choose_job(void *arg) {
             net_note_set(r.status ? TR("inf.e.not_ours", "That server isn't one for this game.") : TR("inf.e.address_offline", "No server answers there."), 1);
         } else {
             int here = net_is_playing() && !strcmp(now, base), locked = online_core_setup_locked();
-            snprintf(name, sizeof name, "%s", st.name[0] ? st.name : base);
+            const char *host = strstr(base, "://") ? strstr(base, "://") + 3 : base;
+            if (st.name[0]) snprintf(name, sizeof name, "%.64s (%.120s)", st.name, host);
+            else snprintf(name, sizeof name, "%.120s", host);
             own_select(base, st.identity);
             kind_set(base, st.identity);
             LOG("server: %s (%s) is chosen", base, st.name);
             net_note_set(here ? TR("server.here", "You are on that server already. Look for your friend in the game.") : NULL, 0);
-            if (!here && locked && strcmp(now, base)) ui_toast(MKW_UI_TONE_INFO, "setup-next", name, mkwmp_setup_locked_text());
+            if (!strcmp(now, base)) ;   // no other one than before
+            else if (locked) ui_toast(MKW_UI_TONE_INFO, "setup-next", name, mkwmp_setup_locked_text());
+            else ui_toast(MKW_UI_TONE_INFO, "server", TR("server.changed", "Your server has changed"), name);
             online_core_reload();
             friendsvc_wake();
         }
@@ -268,6 +273,60 @@ void net_choose(const char *address) {
     plat_unlock(&g_lock);
     net_note_set(NULL, 0);
     if (!online_core_post(choose_job, NULL)) plat_store(&g_choosing, 0);
+}
+
+// ---- to where a friend plays, or what the game was started for. The address is what somebody's game says: it is followed only to
+// a server that Infinity lists, which is read again for it. Any other one the player types themselves, if they trust it.
+enum { LED_WAIT_MS = 20000 };
+static char g_led[256];     // the events' thread: where to, until the list is there
+static uint64_t g_led_at;
+
+static int is_listed(Infinity *inf, const char *base) {
+    int n = infinity_listings(inf, NULL, 0), found = 0;
+    InfinityListing *all = n > 0 ? calloc((size_t)n, sizeof *all) : NULL;
+    if (!all) return 0;
+    all[0].size = sizeof all[0];
+    int have = infinity_listings(inf, all, (uint32_t)n);
+    for (int i = 0; i < n && i < have && !found; i++) {
+        char address[256];
+        found = all[i].kind == INFINITY_LISTING_SERVER && seatapi_base(all[i].address, address, sizeof address) && !strcmp(address, base);
+    }
+    free(all);
+    return found;
+}
+
+static void led_to(Infinity *inf, const char *address) {
+    char now[256];
+    net_note_set(NULL, 0);
+    if (!seatapi_base(address, g_led, sizeof g_led)) {
+        g_led[0] = 0;
+        net_note_set(TR("inf.e.address", "That isn't a server address."), 1);
+        return;
+    }
+    if (online_core_server(now, sizeof now) && !strcmp(now, g_led)) {   // nothing changes
+        g_led[0] = 0;
+        net_choose(now);
+        return;
+    }
+    g_led_at = plat_ms();
+    infinity_browse(inf);   // INFINITY_EV_LISTINGS: led_on
+}
+
+static void led_on(Infinity *inf, int error) {
+    char to[256], shown[128], text[640];
+    if (!g_led[0]) return;
+    snprintf(to, sizeof to, "%s", g_led);
+    g_led[0] = 0;
+    if (!error && is_listed(inf, to)) {
+        net_choose(to);
+        return;
+    }
+    snprintf(shown, sizeof shown, "%.120s", to);
+    LOG("server: asked to go to one that %s", error ? "can't be looked up now" : "isn't in the list: not followed");
+    if (error) snprintf(text, sizeof text, TR("server.list_down", "Nothing was changed: the server to join is %s, and the server list can't be read right now. Try again later."), shown);
+    else snprintf(text, sizeof text, TR("server.unlisted", "Nothing was changed: the server to join is %s, which isn't in the server list. If you trust it, type its address in Options > Account."), shown);
+    net_note_set(text, 1);
+    ui_toast(MKW_UI_TONE_WARN, "server", "MKWRecompMP", text);
 }
 
 static void follow_job(void *arg) {
@@ -320,13 +379,19 @@ static void on_event(Infinity *inf, const InfinityEvent *e) {
         online_core_post(account_job, NULL);
         break;
     }
-    case INFINITY_EV_FRIENDS: friendsvc_infinity_changed(); break;
+    case INFINITY_EV_FRIENDS:
+        plat_inc(&g_friends_rev);
+        friendsvc_infinity_changed();
+        break;
     case INFINITY_EV_INVITE:
         snprintf(title, sizeof title, TR("friends.invited", "%s invites you to play"), e->name);
         ui_toast(MKW_UI_TONE_INFO, NULL, title, TR("friends.invited_text", "Open Friends to join."));
         friendsvc_infinity_changed();
         break;
-    case INFINITY_EV_LISTINGS: on_listings(inf, e); break;
+    case INFINITY_EV_LISTINGS:
+        on_listings(inf, e);
+        led_on(inf, e->error);
+        break;
     case INFINITY_EV_PASS:
         if (e->error && !strstr(e->text, "://")) {   // the reason; a text with an address only says which server it is about
             plat_lock(&g_lock);
@@ -335,7 +400,7 @@ static void on_event(Infinity *inf, const InfinityEvent *e) {
         }
         break;
     case INFINITY_EV_PLAY:
-        if (e->text[0]) net_choose(e->text);
+        if (e->text[0]) led_to(inf, e->text);
         else LOG("asked to play in a room, which this game has none of");
         break;
     case INFINITY_EV_ASKED: friendsvc_answered(e->name, e->error, e->text); break;
@@ -352,6 +417,7 @@ static void events(void *arg) {
             on_event(inf, &e);
             e.size = sizeof e;
         }
+        if (g_led[0] && plat_ms() - g_led_at > LED_WAIT_MS) led_on(inf, INFINITY_E_OFFLINE);
         plat_sleep_ms(50);
     }
 }
@@ -386,6 +452,7 @@ int net_start(const char *mod_dir, const char *version, void (*log)(const char *
         goto done;
     }
     plat_store(&g_stop, 0), plat_store(&g_known, 0);
+    g_led[0] = 0;
     __atomic_store_n(&g_inf, inf, __ATOMIC_SEQ_CST);
     g_events = plat_thread_new(events, inf);
     if (!g_events) LOG("no thread for what it tells");

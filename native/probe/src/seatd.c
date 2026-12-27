@@ -324,10 +324,10 @@ static int view_reply(const SeatApiView *v, char *buf, size_t cap, const char **
 }
 
 static int refused(const SeatApiResult *r, char *buf, size_t cap, const char **body) {
-    const char *why = !strcmp(r->code, "PIN_WRONG")           ? "Wrong PIN: sign in again in the MKWMP launcher"
-                      : !strcmp(r->code, "PROFILE_NOT_FOUND") ? "This name is not registered: sign up in the MKWMP launcher"
-                      : !strcmp(r->code, "NAME_TAKEN")        ? "This name is already online (the MKWMP launcher, or another PC)"
-                      : !strcmp(r->code, "NAME_REGISTERED")   ? "Your name expired and someone else took it: sign up with another in the MKWMP launcher"
+    const char *why = !strcmp(r->code, "PIN_WRONG")           ? "Wrong PIN: sign in again in Mods > MKWRecompMP > Options > Account"
+                      : !strcmp(r->code, "PROFILE_NOT_FOUND") ? "This name is not registered on this server: Mods > MKWRecompMP > Options > Account"
+                      : !strcmp(r->code, "NAME_TAKEN")        ? "This name is already online, maybe on another PC"
+                      : !strcmp(r->code, "NAME_REGISTERED")   ? "Your name expired and someone else took it: choose another in Mods > MKWRecompMP > Options > Account"
                       : !strcmp(r->code, "SIGNED_OUT")        ? "Sign in first: Mods > MKWRecompMP > Options > Account"
                       : !strcmp(r->code, "ACCOUNT_CHANGED")   ? "The account changed: start the game again to play online with it"
                       : !strcmp(r->code, "UPDATE_REQUIRED")   ? "This version of MKWRecompMP is too old: update it to play online"
@@ -339,13 +339,22 @@ static int refused(const SeatApiResult *r, char *buf, size_t cap, const char **b
     return reply(buf, cap, body, 409, "{\"state\":\"refused\",\"message\":\"%s\"}", clean(why));
 }
 
+// Gamertags are the same whatever their case, as Infinity and the servers have it (a gamertag is ASCII).
+static int same_name(const char *a, const char *b) {
+    for (; *a && *b; a++, b++) {
+        const char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a, y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+        if (x != y) return 0;
+    }
+    return *a == *b;
+}
+
 // Who the player is, from Infinity, for this server: a pass, or why there is none as a server's refusal would say it.
 // status 200: token has it.
 static SeatApiResult infinity_pass(const char *server, const char *name, char *token, size_t cap, int ms) {
     SeatApiResult r;
     char now[32];
     memset(&r, 0, sizeof r);
-    if (net_player(now, sizeof now) && strcmp(now, name)) {   // the game went online as somebody else
+    if (net_player(now, sizeof now) && !same_name(now, name)) {   // the game went online as somebody else
         r.status = 409;
         snprintf(r.code, sizeof r.code, "ACCOUNT_CHANGED");
         return r;
@@ -446,11 +455,16 @@ static int friends(char *buf, size_t cap, const char **body) {
     static SeatApiFriends f;
     if (C.infinity) {   // without the mod's pages; with them it is online/friendsvc.c that answers
         static InfinityFriend all[SEATAPI_FRIENDS_MAX];
-        Infinity *inf = infinity_load(net_library(), plat_dl_sym) ? net_hold() : NULL;
-        memset(all, 0, sizeof all);
-        all[0].size = sizeof all[0];
-        int count = inf ? infinity_friends(inf, all, SEATAPI_FRIENDS_MAX) : -1;
-        if (inf) net_release();
+        static int count = -1;
+        static uint32_t of;   // net_friends_rev of these
+        const uint32_t rev = net_friends_rev();
+        if (count < 0 || rev != of) {
+            Infinity *inf = infinity_load(net_library(), plat_dl_sym) ? net_hold() : NULL;
+            memset(all, 0, sizeof all);
+            all[0].size = sizeof all[0];
+            count = inf ? infinity_friends(inf, all, SEATAPI_FRIENDS_MAX) : -1, of = rev;
+            if (inf) net_release();
+        }
         if (count < 0) return reply(buf, cap, body, 503, "{\"state\":\"unavailable\"}");
         size_t len = (size_t)snprintf(buf, cap, "{\"friends\":[");
         for (int i = 0, first = 1; i < count && i < SEATAPI_FRIENDS_MAX && len + 64 < cap; i++) {

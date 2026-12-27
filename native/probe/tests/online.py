@@ -36,6 +36,7 @@ def free(kind=socket.SOCK_STREAM):
 
 
 SEAT_PORT = free()
+LISTED = [True]   # whether Infinity's list has this server
 SEAT = f"http://mkwmp.localhost:{SEAT_PORT}"   # a name, as Infinity lists no server at an address like 127.0.0.1
 
 
@@ -86,7 +87,7 @@ def lists(beholder):
                     return {"id": f"S{n}", "name": name, "region": "test", "version": "1", "players": n, "capacity": 50,
                             "endpoint": endpoint, "official": official, "meta": {}}
                 status, said = 200, json.dumps({"kind": "server", "items": [
-                    item(1, "Alive", False, SEAT), item(0, "Down, and official", True, "http://gone.localhost:9")]}).encode()
+                    *([item(1, "Alive", False, SEAT)] if LISTED[0] else []), item(0, "Down, and official", True, "http://gone.localhost:9")]}).encode()
             else:
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "content-length", "connection")}
                 try:
@@ -196,12 +197,14 @@ def run(player_exe, library, server_exe, dev_exe, port):
                 folder.mkdir()
                 shutil.copy2(library, folder / library.name)
                 return start(role, [player_exe, folder, role, own_at if role == "own" else SEAT, identity],
-                             env=dict(env, INFINITY_IDENTITY=identity, INFINITY_RECORDS=records, INFINITY_BEHOLDER=f"http://127.0.0.1:{listing.server_port}",
+                             env=dict(env, **PLAY.get(role, {}), INFINITY_IDENTITY=identity, INFINITY_RECORDS=records, INFINITY_BEHOLDER=f"http://127.0.0.1:{listing.server_port}",
                                       INFINITY_ACCOUNTS_DIR=str(tmp / "infinity-dev" / player.lower())))
 
+            PLAY = {"stale": {"INFINITY_PLAY": "http://nobody.localhost:9"}, "sent": {"INFINITY_PLAY": SEAT}}
             wrong, roles = [], []
             for together in ([("Ann", "host"), ("Bob", "guest")], [("Cid", "banned"), ("new", "nobody"), ("Dan", "fresh")],
-                             [("Dan", "other"), ("Ann", "own")], [("Dan", "leaves")], [("Bob", "refused")]):
+                             [("Dan", "other"), ("Ann", "own")], [("Ann", "away"), ("Bob", "wary")], [("Dan", "stale")], [("Dan", "sent")], [("Dan", "leaves")], [("Bob", "refused")]):
+                LISTED[0] = ("Bob", "wary") not in together
                 if ("Bob", "refused") in together:   # this server's own ban
                     key = (data / "keys" / "lobby-tokens.txt").read_text(encoding="utf-8").split()[0]
                     assert ask(SEAT + "/seat/v1/lobby/bans", {"bans": [{"name": "Bob", "reason": "test"}]}, key)[0] // 100 == 2
