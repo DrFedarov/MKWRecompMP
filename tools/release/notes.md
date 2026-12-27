@@ -5,6 +5,7 @@
 - **Invite and join friends.** Friends now has **Invite**, to the server you play on, and **Join**, to go where a friend plays. The mod tells you when someone invites you.
 - **Your account is Infinity's.** Same gamertag, friends and VR. If you already play online on this computer, or start the game from the Infinity Launcher, you're signed in. If the mod asks, sign in once with Discord in **Mods › MKWRecompMP › Options › Account**.
 - **Community servers work as before**, also those with their own gamertags and PINs.
+- **The mod finds the official server by itself**, in Infinity's server list. If the official server moves, you move with it: same gamertag, same VR. A server that you chose stays yours.
 
 **Updating**
 
