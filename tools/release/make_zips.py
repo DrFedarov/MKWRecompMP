@@ -1,9 +1,9 @@
-"""Assemble the release's two zips and Infinity's two files (run by release.sh publish and release.ps1).
+"""Assemble the release's two zips and Infinity's two files (run by release.ps1).
 
     python tools/release/make_zips.py <version> <dir>
 
-<dir> holds the draft's working file mkwmp-mod-build.zip (tools/release/windows.ps1: the mod's package as
-native/probe/build_plugin.py --package makes it) and the three servers release.sh / release.ps1 built: `server`
+<dir> holds the working file mkwmp-mod-build.zip (tools/release/windows.ps1: the mod's package as
+native/probe/build_plugin.py --package makes it) and the three servers release.ps1 built: `server`
 (Linux x86-64, static), `server-aarch64` (Linux aarch64, static) and `server.exe` (Windows). Writes into it:
 
   mkwmp-mod-<version>.zip               the MKWMP mod for mkw-recomp, byte for byte the working file, checked:
@@ -21,7 +21,8 @@ native/probe/build_plugin.py --package makes it) and the three servers release.s
   infinity.json, infinity-texts.json    what Infinity's site and Launcher read of the game and the mod: the repository's,
                                         checked to belong together
 
-With SHA256SUMS and SHA256SUMS.sig (sign_sums.py over these two zips) they are the whole release: nothing else.
+With SHA256SUMS and SHA256SUMS.sig (sign_sums.py over these two zips) they are the whole release: nothing else. A file
+with a folder of a user of this computer in it makes no zip (folders.py).
 The same server is also the image ghcr.io/infinitymp/mkwrecompmp-server (.github/workflows/server-image.yml).
 """
 
@@ -31,6 +32,10 @@ import json
 import pathlib
 import sys
 import zipfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import folders  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HERE = pathlib.Path(__file__).resolve().parent
@@ -45,9 +50,9 @@ SERVERS = {
     "server.exe": (b"MZ", None, "Windows executable"),
 }
 SERVER_README = """mkwmp server {version}: the whole MKWRecompMP server in one program (server on Linux x86-64, server-aarch64 on Linux aarch64, server.exe on Windows).
-Setup and options: https://github.com/InfinityMP/MKWRecompMP/blob/main/docs/HOSTING.md
+Setup and options: https://github.com/anarqz/MKWRecompMP/blob/main/docs/HOSTING.md
 On a Linux server (x86_64 or aarch64), one command sets it up:
-  curl -fsSL https://raw.githubusercontent.com/InfinityMP/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh | sudo bash
+  curl -fsSL https://raw.githubusercontent.com/anarqz/MKWRecompMP/main/deploy/deploy-mkwmp-server.sh | sudo bash
 """
 
 
@@ -69,7 +74,7 @@ def server_zip(version, folder):
     for name, (magic, elf_machine, desc) in SERVERS.items():
         path = folder / name
         if not path.is_file():
-            sys.exit(f"no {path}: release.sh / release.ps1 builds the servers (rust/target/<target>/release/...)")
+            sys.exit(f"no {path}: release.ps1 builds the servers (rust/target/<target>/release/...)")
         data = path.read_bytes()
         if data[: len(magic)] != magic:
             sys.exit(f"{path} is not a {desc}")
@@ -77,6 +82,7 @@ def server_zip(version, folder):
             if len(data) < 20 or data[4] != 2 or data[5] != 1 or int.from_bytes(data[18:20], "little") != elf_machine:
                 sys.exit(f"{path} is not a {desc}")
         bins[name] = data
+    folders.refuse("the server's zip", bins.items())
     out = folder / f"mkwmp-server-{version}.zip"
     with zipfile.ZipFile(out, "w") as z:
         for name, data in bins.items():
@@ -92,7 +98,7 @@ def mod_zip(version, folder):
     """The mod as its asset: the working file, unchanged, checked to be the mod's layout and this version."""
     work = folder / WORK
     if not work.is_file():
-        sys.exit(f"no {work}: tools/release/windows.ps1 uploads it to the draft")
+        sys.exit(f"no {work}: tools/release/windows.ps1 makes it")
     data = work.read_bytes()
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         names = zf.namelist()
@@ -110,6 +116,7 @@ def mod_zip(version, folder):
         said = json.loads(zf.read("mkwmp/mod.json")).get("version")
         if said != version:
             sys.exit(f"{WORK}: mod.json says version {said!r}, not {version}")
+        folders.refuse(WORK, ((n, zf.read(n)) for n in names))
     out = folder / f"mkwmp-mod-{version}.zip"
     out.write_bytes(data)
     return out

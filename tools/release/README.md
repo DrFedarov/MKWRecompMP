@@ -1,6 +1,6 @@
-# Releasing MKWMP
+# Releasing MKWRecompMP
 
-Manual, from this Windows PC. A release is the **MKWMP mod** for mkw-recomp and the **server**, nothing else: the
+Manual, from this Windows PC. A release is the **mod** for mkw-recomp and the **server**, nothing else: the
 MKWMP launcher was retired in 1.6.5 and is no longer built (1.7.0 is the first release without it). Publishing a
 release also starts `.github/workflows/server-image.yml`, the only part CI builds: the same server as a Docker image,
 from the release's tag, `ghcr.io/infinitymp/mkwrecompmp-server:<version>` and `:latest`, for amd64 and arm64, with a
@@ -11,13 +11,23 @@ tag. The detail is in the header of each script.
    `tools/release/notes.md` and the section in `CHANGELOG.md`. The release gets only that top section (up to its first
    `---`), never the older versions below it. The notes say what this version changes: no line on how old versions
    update. Commit and push.
-2. `tools/release/release.ps1 -Zig <zig.exe> -DryRun`: builds the server (Linux x86-64, Linux aarch64, and Windows) and the mod (with voice
-   chat, the camera and Infinity's library, for Windows and Linux), makes the two zips and signs `SHA256SUMS`; creates the draft when
-   there is none. Nothing is uploaded.
-3. `tools/release/release.ps1 -Zig <zig.exe>`: the same, then uploads, checks the six assets and publishes.
+2. `tools/release/release.ps1 -Zig <zig.exe>`: builds the server (Linux x86-64, Linux aarch64 and Windows) and the mod
+   (with voice chat, the camera and Infinity's library, for Windows and Linux), makes the two zips, signs `SHA256SUMS`, and
+   puts the six files into a **draft**. It stops there: only the repository's own people see a draft, and nobody is
+   offered it. With `-DryRun` it builds and signs the same files on this PC, and GitHub is only read.
+3. Try the draft's files: `mkwmp-mod-<version>.zip` in the game.
+4. `tools/release/release.ps1 -Publish`: a call of its own, which builds nothing. It downloads the draft, checks its six
+   files and makes it public. With `-DryRun` it only checks.
+
+Both calls refuse a commit that isn't on GitHub's `main` and a checkout with changes that aren't committed; `-Publish` also
+refuses a draft of another commit. A zip with a folder of a user of this PC in any file is refused too (`folders.py`).
 
 The release key is `~/.mkwmp/release-ed25519.key` on this PC (or `MKWMP_RELEASE_KEY`): never in a repository, never
-printed. `windows.ps1` alone builds the mod package; `release.sh` works on Linux and macOS (and `tools/release/release.sh server [aarch64|x86_64|windows]` builds the server binaries locally).
+printed. `windows.ps1` alone builds the mod's package.
+
+The image needs the repository's secret `GHCR_TOKEN`, a token that may write to the organization's packages
+(`write:packages`): this repository is not the organization's, and its own token can't. Without it the workflow stops with an
+error and `:latest` stays the last image; run it by hand with the tag once the secret is there.
 
 The release holds exactly six assets: `mkwmp-mod-<version>.zip`, `mkwmp-server-<version>.zip`, `SHA256SUMS`,
 `SHA256SUMS.sig` (`# mkwmp <version>` in the signed list, signed with the release key), and the repository's
@@ -35,7 +45,7 @@ it as `minModVersion` makes it required for online play there.
 The same four steps with a version like `1.7.1-rc.1`. The scripts then, by themselves:
 
 - tag the release **`alpha-v<version>`** (`alpha-v1.7.1-rc.1`), not `v<version>`;
-- create and publish it as a GitHub **prerelease** with `--latest=false`, and `publish` stops with an error if
+- create and publish it as a GitHub **prerelease** with `--latest=false`, and `-Publish` stops with an error if
   GitHub's "Latest" is the test version afterwards;
 - refuse any other suffix (`-beta.1`, `-rc1`, `-rc.01`): only `-rc.N` is a test version.
 

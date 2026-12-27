@@ -126,7 +126,7 @@ jobs:
       # The mod as mkw-recomp loads it (<game>/mods/mkwmp/), as a release builds it: a test artifact, not a release
       - name: The mod's package
         shell: pwsh
-        run: tools/release/windows.ps1 -Zig (Get-Command zig).Source -Out "$env:RUNNER_TEMP\mod" -NoUpload
+        run: tools/release/windows.ps1 -Zig (Get-Command zig).Source -Out "$env:RUNNER_TEMP\mod"
       - uses: actions/upload-artifact@v7
         with:
           name: mkwmp-mod

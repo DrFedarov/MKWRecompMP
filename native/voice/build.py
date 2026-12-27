@@ -27,6 +27,10 @@ import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE.parents[1] / "tools" / "release"))
+import folders  # noqa: E402
+
 SRC = HERE / "src"
 TP = HERE / "third_party"
 TESTS = HERE / "tests"
@@ -129,7 +133,7 @@ def units(target):
 
 def compile_one(zig, src, lang, flags):
     std = ["-std=c++20"] if lang == "c++" else ["-std=gnu11"]
-    cmd = [zig, "c++" if lang == "c++" else "cc"] + TARGET + std + ["-O2", "-c", "-fno-sanitize=all", "-w" if "-Wall" not in flags else ""] + flags
+    cmd = [zig, "c++" if lang == "c++" else "cc"] + TARGET + std + folders.REMAP + ["-O2", "-c", "-fno-sanitize=all", "-w" if "-Wall" not in flags else ""] + flags
     cmd = [c for c in cmd if c]
     key = hashlib.sha256((str(src) + "\0" + "\0".join(cmd)).encode()).hexdigest()[:16]
     obj = OBJ / f"{src.stem}-{key}.o"

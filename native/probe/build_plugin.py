@@ -57,7 +57,8 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.dont_write_bytecode = True   # importing build.py must not leave __pycache__ in the tree
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "tools" / "release")]
+import folders  # noqa: E402
 from build import CORE_FLAGS, NAMES, SDK, SOURCES, parts, source  # noqa: E402  (new core files are picked up from the Windows build's list)
 from build_linux import WINDOWS_ONLY, POSIX  # noqa: E402
 
@@ -473,6 +474,7 @@ def package(version):
     print("package:", (mod / "assets").relative_to(root), flush=True)
     meta = {"title": "MKWRecompMP", "version": version, "has_plugin": True}
     (mod / "mod.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    folders.refuse("package", ((f.relative_to(root).as_posix(), f.read_bytes()) for f in sorted(mod.rglob("*")) if f.is_file()))
     z = OUT / "mkwmp-mod.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as out:
         for f in sorted(mod.rglob("*")):
@@ -520,13 +522,17 @@ def build_updater(zig, target):
 def build_library(zig, target):
     """Infinity's library from the SDK's source, into the repository's one build folder of Rust. Returns the file."""
     triple, name = LIBRARY[target]
+    import json
+    # --config adds to the SDK's own flags (.cargo/config.toml: infinity.dll needs no Visual C++ runtime); RUSTFLAGS would
+    # replace them
+    plain = triple.removesuffix(".2.31")
     cmd = ["cargo", "zigbuild" if target == "linux" else "build", "--release", "--locked", "-p", "infinity", "--target", triple,
-           "--target-dir", str(CARGO)]
+           "--target-dir", str(CARGO), "--config", f"target.{plain}.rustflags={json.dumps(folders.rust())}"]
     print("+", " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=SDK, env=dict(_os.environ, CARGO_ZIGBUILD_ZIG_PATH=str(zig)))   # in its folder: .cargo/config.toml
     if r.returncode:
         sys.exit(r.returncode)
-    return CARGO / triple.removesuffix(".2.31") / "release" / name
+    return CARGO / plain / "release" / name
 
 
 def package_infinity(root, mod):
