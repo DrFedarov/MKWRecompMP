@@ -27,6 +27,7 @@ static Infinity *volatile g_inf;
 static int32_t g_users, g_stop, g_missing, g_measuring, g_choosing, g_playing, g_known, g_friends_rev;
 static int32_t g_first, g_recall;          // the list is wanted: for a game without pages, for an account kept before 2.1.0
 static char g_silent[256];                 // g_lock: the server in use, when it gave no answer
+static char g_plays_as[32];                // g_lock: who had the account when the player got their seat, or was told of a change since
 static PlatThread *g_events;
 static void (*g_log)(const char *line);
 static char g_note[640], g_pass_why[256];
@@ -131,6 +132,13 @@ int net_pass(const char *server, char *out, size_t cap, int ms, const int32_t *s
 }
 
 void net_playing_on(const char *server) {
+    if (server) {   // before the first of the library's events was handled, even: that one is no change of the account
+        char name[32];
+        net_player(name, sizeof name);
+        plat_lock(&g_lock);
+        snprintf(g_plays_as, sizeof g_plays_as, "%s", name);
+        plat_unlock(&g_lock);
+    }
     plat_store(&g_playing, server != NULL);
     Infinity *inf = net_hold();
     if (!inf) return;
@@ -591,17 +599,16 @@ static int list_wanted(void) {
 // ---- what Infinity tells
 static void account_job(void *arg) {
     (void)arg;
-    static char was[32];   // the worker's: whom the game went online as was told of once
     char name[32];
     online_core_reload();
     friendsvc_wake();
-    if (!online_core_setup_locked() || !net_is_playing()) {
-        net_player(was, sizeof was);
-        return;
-    }
+    if (!online_core_setup_locked() || !net_is_playing()) return;
     net_player(name, sizeof name);
-    if (!strcmp(name, was)) return;
-    snprintf(was, sizeof was, "%s", name);
+    plat_lock(&g_lock);
+    const int same = !strcmp(name, g_plays_as);
+    snprintf(g_plays_as, sizeof g_plays_as, "%s", name);   // told once
+    plat_unlock(&g_lock);
+    if (same) return;
     ui_toast(MKW_UI_TONE_INFO, "setup-next", "MKWRecompMP", mkwmp_setup_locked_text());
 }
 

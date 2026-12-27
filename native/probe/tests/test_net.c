@@ -299,6 +299,8 @@ int main(int argc, char **argv) {
         char ticket[sizeof r.ticket];
         memcpy(ticket, r.ticket, sizeof ticket);
         assert(infinity_load(net_library(), plat_dl_sym));
+        plat_sleep_ms(1000);   // the library's first event is handled by now, also when the game went online before it
+        assert(!TOLD("toast setup-next"));
         Infinity *inf = net_hold();
         assert(inf);
         infinity_sign_out(inf);
