@@ -37,6 +37,8 @@ def free(kind=socket.SOCK_STREAM):
 
 SEAT_PORT = free()
 SEAT = f"http://mkwmp.localhost:{SEAT_PORT}"   # a name, as Infinity lists no server at an address like 127.0.0.1
+# Every name that the tests use, those where nobody answers too: one that isn't known fails otherwise than a server that is down
+NAMES = [f"{name}.localhost" for name in ("mkwmp", "own", "back", "older", "old", "gone", "nobody")]
 USUAL = [("Alive", False, SEAT), ("Down, and official", True, "http://gone.localhost:9")]
 LIST = [USUAL]   # Infinity's list of servers: (name, official, address) each; None: it can't be read
 
@@ -147,10 +149,13 @@ def ports_of(toml):
 
 def run(player_exe, library, server_exe, dev_exe, port):
     """Raises when something isn't as it should be."""
-    try:
-        socket.gethostbyname("mkwmp.localhost")
-    except OSError:
-        raise RuntimeError("this system doesn't know names under .localhost: add \"127.0.0.1 mkwmp.localhost\" to its hosts file") from None
+    for name in NAMES:
+        try:
+            known = socket.gethostbyname(name) == "127.0.0.1"
+        except OSError:
+            known = False
+        if not known:
+            raise RuntimeError(f"this system doesn't know {name}: add \"127.0.0.1 {' '.join(NAMES)}\" to its hosts file")
     here = pathlib.Path(__file__).resolve().parent
     identity, beholder, records = (f"http://127.0.0.1:{port + n}" for n in (0, 1, 3))
     started, listing = [], lists(beholder)

@@ -569,7 +569,8 @@ static void settle_job(void *arg) {
     }
     char again[256];   // the Launcher or a page may have written one meanwhile
     if (plat_load(&g_choosing) || online_core_server(again, sizeof again) != have || (have && strcmp(again, now))) return;
-    if (have && !online_core_stand_in()) return;   // the player's server and account stay in the settings
+    // (asking took a while: the game may have gone online since) The player's server and account stay in the settings
+    if (have && (online_core_setup_locked() || !online_core_stand_in())) return;
     take(best, &st, 0);
     if (!have) LOG("server: the official one of Infinity's list, %s, is the first", best);
     else LOG("server: %s doesn't answer and isn't in Infinity's list now: %s, the official one, stands in for it until the next start", now, best);

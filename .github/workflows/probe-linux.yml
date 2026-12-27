@@ -119,6 +119,12 @@ jobs:
           if ($LASTEXITCODE) { throw "rustup" }
           if (-not (Test-Path "$HOME/.cargo/bin/cargo-zigbuild.exe")) { cargo install cargo-zigbuild --version 0.24.1 --locked }
           if ($LASTEXITCODE) { throw "cargo-zigbuild" }
+      - name: The names of the tests' servers (this Windows doesn't know *.localhost by itself)
+        shell: pwsh
+        run: |
+          foreach ($name in "mkwmp", "own", "back", "older", "old", "gone", "nobody") {
+            Add-Content -LiteralPath "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`n127.0.0.1 $name.localhost"
+          }
       - name: The mod's pages, and players on this server with Infinity's library
         run: python -X utf8 native/probe/build_plugin.py --test-ui --test-online
       - name: Voice sources (pinned SHA-256)
