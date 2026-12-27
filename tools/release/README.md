@@ -20,7 +20,8 @@ tag. The detail is in the header of each script.
    files and makes it public. With `-DryRun` it only checks.
 
 Both calls refuse a commit that isn't on GitHub's `main` and a checkout with changes that aren't committed; `-Publish` also
-refuses a draft of another commit. A zip with a folder of a user of this PC in any file is refused too (`folders.py`).
+refuses a draft of another commit. A zip with a folder of a user of this PC, or a game server's address, in any file is refused too (`folders.py`): the
+servers come from Beholder's list alone.
 
 The release key is `~/.mkwmp/release-ed25519.key` on this PC (or `MKWMP_RELEASE_KEY`): never in a repository, never
 printed. `windows.ps1` alone builds the mod's package.
