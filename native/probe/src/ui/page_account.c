@@ -304,7 +304,10 @@ static void server_part(const MkwUiBuilder *b, const char *server, int own) {
     char host[256];
     const char *const choose[1] = {TR("account.choose", "Choose")};
     for (int i = 0; i < n; i++) known |= !strcmp(list[i].address, server);
-    if (n < 0 || failed || net_missing()) {
+    const char *none = server[0] ? NULL : net_no_server();
+    if (none) {
+        b->text(b, MKW_UI_TONE_WARN, none);
+    } else if (n < 0 || failed || net_missing()) {
         if (failed || net_missing()) b->text(b, MKW_UI_TONE_DIM, TR("inf.list_failed", "The server list can't be read right now."));
         else b->busy(b, TR("inf.looking", "Looking for servers..."));
     }
@@ -335,7 +338,7 @@ static void server_part(const MkwUiBuilder *b, const char *server, int own) {
         } else {
             got = b->list_item(b, id, list[i].name, detail, NULL, 0, used ? NULL : choose, !used);
         }
-        if (got && !used) net_choose(list[i].address);
+        if (got && !used) net_choose(list[i].address, 0);
     }
     if (any) b->list_end(b);
     b->section(b, TR("inf.advanced", "Advanced"));
@@ -343,7 +346,7 @@ static void server_part(const MkwUiBuilder *b, const char *server, int own) {
         ui_paste(b, "srv.paste", typed, (int)sizeof typed))
         ui_invalidate();
     if (net_choosing()) b->busy(b, TR("inf.asking", "Asking the server..."));
-    else if (typed[0] && b->button(b, "srv.use", TR("own.use", "Use this server"), MKW_UI_BUTTON_NORMAL)) net_choose(typed);
+    else if (typed[0] && b->button(b, "srv.use", TR("own.use", "Use this server"), MKW_UI_BUTTON_NORMAL)) net_choose(typed, 1);
 }
 
 static void seat_part(const MkwUiBuilder *b) {
@@ -376,7 +379,7 @@ static void build_account(const MkwUiBuilder *b, void *user) {
         return;
     }
     // Whose accounts does the server take? It said so itself, else what the settings know of it.
-    const int kind = net_server_own(s.server), own = kind < 0 ? !s.infinity : kind;
+    const int kind = net_server_own(s.server), own = !s.server[0] ? 0 : kind < 0 ? !s.infinity : kind;
     if (own) own_part(b, s.server);
     else infinity_part(b);
     if (mkwmp_setup_locked(b)) b->text(b, MKW_UI_TONE_WARN, mkwmp_setup_locked_text());

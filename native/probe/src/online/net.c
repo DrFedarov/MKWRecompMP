@@ -24,6 +24,8 @@ static PlatLock g_lock = PLAT_LOCK_INIT;   // the texts, the list and the server
 static void *g_library;
 static Infinity *volatile g_inf;
 static int32_t g_users, g_stop, g_missing, g_measuring, g_choosing, g_playing, g_known, g_friends_rev;
+static int32_t g_first, g_recall;          // the list is wanted: for a game without pages, for an account kept before 2.1.0
+static char g_silent[256];                 // g_lock: the server in use, when it gave no answer
 static PlatThread *g_events;
 static void (*g_log)(const char *line);
 static char g_note[640], g_pass_why[256];
@@ -160,6 +162,53 @@ void net_look(void) {
     net_release();
 }
 
+int net_official(const char *address) {
+    plat_lock_shared(&g_lock);
+    int r = g_nservers < 0 ? -1 : 0;
+    for (int i = 0; i < g_nservers && !r; i++) r = g_servers[i].official && !strcmp(g_servers[i].address, address);
+    plat_unlock_shared(&g_lock);
+    return r;
+}
+
+// The nearest official server that answered. 0: none, or the list can't be read now.
+static int nearest(char *out, size_t cap) {
+    int found = 0;
+    plat_lock_shared(&g_lock);
+    for (int i = 0; i < g_nservers && !g_list_failed && !found; i++)   // (sorted: nearer)
+        if (g_servers[i].official && g_servers[i].ms >= 0) snprintf(out, cap, "%s", g_servers[i].address), found = 1;
+    plat_unlock_shared(&g_lock);
+    return found;
+}
+
+const char *net_no_server(void) {
+    char best[256];
+    if (net_missing() || nearest(best, sizeof best)) return NULL;   // (there is one: it is taken in a moment)
+    plat_lock_shared(&g_lock);
+    const int failed = g_list_failed, read = g_nservers >= 0;
+    plat_unlock_shared(&g_lock);
+    if (failed) return TR("server.none", "The server list can't be reached, so there is no server to play on yet. The mod tries again by itself.");
+    if (!read || plat_load(&g_measuring) || plat_load(&g_choosing)) return NULL;
+    return TR("server.none_answers", "No official server answers right now, so there is no server to play on yet. The mod tries again by itself.");
+}
+
+// Said once per run by itself; the pages, and Online Play, say it whenever they are asked.
+static int32_t g_told;
+static void tell_no_server(void) {
+    const char *why = net_no_server();
+    if (why && !plat_xchg(&g_told, 1)) ui_toast(MKW_UI_TONE_WARN, "server", "MKWRecompMP", why);
+}
+
+int net_first(char *out, size_t cap) {
+    if (plat_load(&g_measuring) || !nearest(out, cap)) {
+        plat_store(&g_first, 1);
+        return 0;
+    }
+    plat_store(&g_first, 0);
+    return 1;
+}
+
+static void settle_job(void *arg);
+
 // How far the servers are: a thread of its own, as each one that is away costs its whole time.
 static void measure(void *arg) {
     (void)arg;
@@ -180,23 +229,37 @@ static void measure(void *arg) {
         ui_invalidate();
     }
     plat_store(&g_measuring, 0);
+    if (!plat_load(&g_stop)) online_core_post(settle_job, NULL);
+    ui_invalidate();
+}
+
+// All that the list has, how many ever: to be freed.
+static InfinityListing *all_listed(Infinity *inf, int *count) {
+    const int n = infinity_listings(inf, NULL, 0);
+    InfinityListing *all = n > 0 ? calloc((size_t)n, sizeof *all) : NULL;
+    *count = 0;
+    if (!all) return NULL;
+    all[0].size = sizeof all[0];
+    const int have = infinity_listings(inf, all, (uint32_t)n);
+    *count = have < n ? have : n;
+    return all;
 }
 
 static void on_listings(Infinity *inf, const InfinityEvent *e) {
-    static InfinityListing all[NET_SERVERS];   // the events' thread alone
-    static NetServer fresh[NET_SERVERS];
-    memset(all, 0, sizeof all);
-    all[0].size = sizeof all[0];
-    int n = e->error ? 0 : infinity_listings(inf, all, NET_SERVERS), k = 0;
-    for (int i = 0; i < n && i < NET_SERVERS; i++) {
-        NetServer *s = &fresh[k];
-        if (all[i].kind != INFINITY_LISTING_SERVER || !seatapi_base(all[i].address, s->address, sizeof s->address)) continue;
-        snprintf(s->name, sizeof s->name, "%s", all[i].name);
-        snprintf(s->region, sizeof s->region, "%s", all[i].region);
-        s->players = all[i].players, s->max_players = all[i].max_players, s->official = all[i].official;
-        s->ms = -1;
-        k++;
-    }
+    static NetServer fresh[NET_SERVERS];   // the events' thread alone
+    int n = 0, k = 0;
+    InfinityListing *all = e->error ? NULL : all_listed(inf, &n);
+    for (int official = 1; official >= 0; official--)   // the official ones are never left out of a long list
+        for (int i = 0; i < n && k < NET_SERVERS; i++) {
+            NetServer *s = &fresh[k];
+            if ((all[i].official != 0) != official || all[i].kind != INFINITY_LISTING_SERVER || !seatapi_base(all[i].address, s->address, sizeof s->address)) continue;
+            snprintf(s->name, sizeof s->name, "%s", all[i].name);
+            snprintf(s->region, sizeof s->region, "%s", all[i].region);
+            s->players = all[i].players, s->max_players = all[i].max_players, s->official = official;
+            s->ms = -1;
+            k++;
+        }
+    free(all);
     plat_lock(&g_lock);
     g_list_failed = e->error != 0;
     if (!e->error) {
@@ -210,6 +273,8 @@ static void on_listings(Infinity *inf, const InfinityEvent *e) {
     plat_unlock(&g_lock);
     if (e->error) LOG("the server list can't be read: %s", e->text);
     if (k && !plat_xchg(&g_measuring, 1) && !plat_thread_start(measure, NULL)) plat_store(&g_measuring, 0);
+    char now[256];
+    if ((e->error || !k) && online_core_running() && !online_core_server(now, sizeof now)) tell_no_server();
 }
 
 static void kind_set(const char *base, const char *identity) {
@@ -228,31 +293,52 @@ int net_server_own(const char *server) {
 
 int net_choosing(void) { return plat_load(&g_choosing); }
 
+// base is the server from here on. st: its answer.
+static void take(const char *base, const SeatApiStatus *st, int typed) {
+    own_select(base, st->identity);
+    kind_set(base, st->identity);
+    plat_lock(&g_lock);
+    g_silent[0] = 0;
+    plat_unlock(&g_lock);
+    char was[256] = "";
+    online_core_setting_get("server_typed", was, sizeof was);
+    if (strcmp(was, typed ? base : "")) online_core_setting_set("server_typed", typed ? base : NULL);
+}
+static void named(const char *base, const SeatApiStatus *st, char *name, size_t cap) {
+    const char *host = strstr(base, "://") ? strstr(base, "://") + 3 : base;
+    if (st->name[0]) snprintf(name, cap, "%.64s (%.120s)", st->name, host);
+    else snprintf(name, cap, "%.120s", host);
+}
+static int answers(const char *base, SeatApiStatus *st, SeatApiResult *r) {
+    memset(st, 0, sizeof *st);
+    *r = seatapi_status(base, st);
+    free(st->lobby_ca);
+    st->lobby_ca = NULL;
+    return r->status == 200 && st->lobby[0];
+}
+
 static char g_wanted[256];   // g_lock: what the choice that waits is about
+static int g_wanted_typed;
 static void choose_job(void *arg) {
     (void)arg;
     char wanted[256], base[256], now[256] = "", name[200];
     SeatApiStatus st;
-    memset(&st, 0, sizeof st);
+    SeatApiResult r;
     plat_lock_shared(&g_lock);
     snprintf(wanted, sizeof wanted, "%s", g_wanted);
+    const int typed = g_wanted_typed;
     plat_unlock_shared(&g_lock);
     online_core_server(now, sizeof now);
     if (!seatapi_base(wanted, base, sizeof base)) {
         net_note_set(TR("inf.e.address", "That isn't a server address."), 1);
     } else {
-        SeatApiResult r = seatapi_status(base, &st);
-        free(st.lobby_ca);
-        if (r.status != 200 || !st.lobby[0]) {
+        if (!answers(base, &st, &r)) {
             LOG("server: %s is not taken (%d %s)", base, r.status, r.code);
             net_note_set(r.status ? TR("inf.e.not_ours", "That server isn't one for this game.") : TR("inf.e.address_offline", "No server answers there."), 1);
         } else {
             int here = net_is_playing() && !strcmp(now, base), locked = online_core_setup_locked();
-            const char *host = strstr(base, "://") ? strstr(base, "://") + 3 : base;
-            if (st.name[0]) snprintf(name, sizeof name, "%.64s (%.120s)", st.name, host);
-            else snprintf(name, sizeof name, "%.120s", host);
-            own_select(base, st.identity);
-            kind_set(base, st.identity);
+            named(base, &st, name, sizeof name);
+            take(base, &st, typed);
             LOG("server: %s (%s) is chosen", base, st.name);
             net_note_set(here ? TR("server.here", "You are on that server already. Look for your friend in the game.") : NULL, 0);
             if (!strcmp(now, base)) ;   // no other one than before
@@ -266,10 +352,11 @@ static void choose_job(void *arg) {
     ui_invalidate();
 }
 
-void net_choose(const char *address) {
+void net_choose(const char *address, int typed) {
     if (plat_xchg(&g_choosing, 1)) return;
     plat_lock(&g_lock);
     snprintf(g_wanted, sizeof g_wanted, "%s", address ? address : "");
+    g_wanted_typed = typed;
     plat_unlock(&g_lock);
     net_note_set(NULL, 0);
     if (!online_core_post(choose_job, NULL)) plat_store(&g_choosing, 0);
@@ -282,12 +369,9 @@ static char g_led[256];     // the events' thread: where to, until the list is t
 static uint64_t g_led_at;
 
 static int is_listed(Infinity *inf, const char *base) {
-    int n = infinity_listings(inf, NULL, 0), found = 0;
-    InfinityListing *all = n > 0 ? calloc((size_t)n, sizeof *all) : NULL;
-    if (!all) return 0;
-    all[0].size = sizeof all[0];
-    int have = infinity_listings(inf, all, (uint32_t)n);
-    for (int i = 0; i < n && i < have && !found; i++) {
+    int n, found = 0;
+    InfinityListing *all = all_listed(inf, &n);
+    for (int i = 0; i < n && !found; i++) {
         char address[256];
         found = all[i].kind == INFINITY_LISTING_SERVER && seatapi_base(all[i].address, address, sizeof address) && !strcmp(address, base);
     }
@@ -304,8 +388,10 @@ static void led_to(Infinity *inf, const char *address) {
         return;
     }
     if (online_core_server(now, sizeof now) && !strcmp(now, g_led)) {   // nothing changes
+        char typed[256] = "";
         g_led[0] = 0;
-        net_choose(now);
+        online_core_setting_get("server_typed", typed, sizeof typed);
+        net_choose(now, !strcmp(typed, now));
         return;
     }
     g_led_at = plat_ms();
@@ -318,7 +404,7 @@ static void led_on(Infinity *inf, int error) {
     snprintf(to, sizeof to, "%s", g_led);
     g_led[0] = 0;
     if (!error && is_listed(inf, to)) {
-        net_choose(to);
+        net_choose(to, 0);
         return;
     }
     snprintf(shown, sizeof shown, "%.120s", to);
@@ -329,25 +415,90 @@ static void led_on(Infinity *inf, int error) {
     ui_toast(MKW_UI_TONE_WARN, "server", "MKWRecompMP", text);
 }
 
-static void follow_job(void *arg) {
-    (void)arg;
-    char base[256];
+// ---- the server in use, at the start and while the list is wanted (list_wanted). The worker's.
+// Asks it. 1: it answers, and the settings follow what it says.
+static int follow(const char *base) {
     SeatApiStatus st;
-    memset(&st, 0, sizeof st);
-    own_official_moved();
-    if (!online_core_server(base, sizeof base)) return;
-    SeatApiResult r = seatapi_status(base, &st);
-    free(st.lobby_ca);
-    if (r.status != 200 || !st.lobby[0]) {
+    SeatApiResult r;
+    OwnAccount a;
+    const int on = answers(base, &st, &r);
+    plat_lock(&g_lock);
+    snprintf(g_silent, sizeof g_silent, "%s", on ? "" : base);
+    plat_unlock(&g_lock);
+    if (!on) {
         LOG("server: its status was not read (%d %s)", r.status, r.code);
-        return;
+        return 0;
     }
     kind_set(base, st.identity);
     own_follow(base, st.identity);
+    // no account on it: one that was kept before 2.1.0 is found again once the list says that the server is official
+    if (!st.identity[0] && !own_read(base, &a) && net_official(base) < 0) plat_store(&g_recall, 1);
+    memset(&a, 0, sizeof a);
     online_core_reload();
     friendsvc_wake();
+    return 1;
+}
+static void follow_job(void *arg) {
+    (void)arg;
+    char base[256];
+    if (online_core_server(base, sizeof base)) follow(base);
 }
 void net_follow(void) { online_core_post(follow_job, NULL); }
+
+// The list was read, and its servers asked.
+static void settle_job(void *arg) {
+    (void)arg;
+    char now[256], silent[256], typed[256] = "", best[256], name[200];
+    SeatApiStatus st;
+    SeatApiResult r;
+    if (plat_load(&g_choosing)) return;   // the player chose, and is next
+    const int have = online_core_server(now, sizeof now);
+    if (have) {
+        plat_lock_shared(&g_lock);
+        snprintf(silent, sizeof silent, "%s", g_silent);
+        const int failed = g_list_failed;
+        plat_unlock_shared(&g_lock);
+        const int recall = plat_load(&g_recall) && !failed;
+        if (recall) plat_store(&g_recall, 0);
+        if (strcmp(silent, now) && !recall) return;
+        if (follow(now) || failed) return;
+        online_core_setting_get("server_typed", typed, sizeof typed);
+        Infinity *inf = net_hold();
+        if (!inf) return;
+        const int stays = !strcmp(typed, now) || is_listed(inf, now);
+        net_release();
+        if (stays) return;
+    }
+    if (!nearest(best, sizeof best) || !answers(best, &st, &r)) {
+        if (!have) tell_no_server();
+        return;
+    }
+    char again[256];   // the Launcher or a page may have written one meanwhile
+    if (plat_load(&g_choosing) || online_core_server(again, sizeof again) != have || (have && strcmp(again, now))) return;
+    named(best, &st, name, sizeof name);
+    take(best, &st, 0);
+    if (!have) {
+        LOG("server: the official one of Infinity's list, %s, is the first", best);
+    } else {
+        LOG("server: %s doesn't answer and isn't in Infinity's list any more: %s, the official one, takes its place", now, best);
+        if (online_core_setup_locked()) ui_toast(MKW_UI_TONE_INFO, "setup-next", name, mkwmp_setup_locked_text());
+        else ui_toast(MKW_UI_TONE_INFO, "server", TR("server.changed", "Your server has changed"), name);
+    }
+    online_core_reload();
+    friendsvc_wake();
+    ui_invalidate();
+}
+
+// 1: the list is wanted: there is no server, the one there is gives no answer, or an account is looked for.
+static int list_wanted(void) {
+    char now[256];
+    if (!online_core_running()) return plat_load(&g_first);
+    if (!online_core_server(now, sizeof now) || plat_load(&g_recall)) return 1;
+    plat_lock_shared(&g_lock);
+    const int silent = !strcmp(g_silent, now);
+    plat_unlock_shared(&g_lock);
+    return silent;
+}
 
 // ---- what Infinity tells
 static void account_job(void *arg) {
@@ -410,8 +561,20 @@ static void on_event(Infinity *inf, const InfinityEvent *e) {
 }
 
 static void events(void *arg) {
+    enum { FIRST_WAIT_MS = 10000, LONGEST_WAIT_MS = 60000 };   // (the SDK reads the list at most every 10 s)
     Infinity *inf = arg;
+    uint64_t looked = 0, next = 0, wait = FIRST_WAIT_MS;
     while (!plat_load(&g_stop)) {
+        const uint64_t t = plat_ms();
+        if (t - looked >= 500) {
+            looked = t;
+            if (!list_wanted()) {
+                next = 0, wait = FIRST_WAIT_MS;
+            } else if (t >= next) {
+                infinity_browse(inf);
+                next = t + wait, wait = wait * 2 < LONGEST_WAIT_MS ? wait * 2 : LONGEST_WAIT_MS;
+            }
+        }
         InfinityEvent e = {.size = sizeof e};
         while (!plat_load(&g_stop) && infinity_poll(inf, &e)) {
             on_event(inf, &e);
@@ -451,7 +614,7 @@ int net_start(const char *mod_dir, const char *version, void (*log)(const char *
         plat_store(&g_missing, 1);
         goto done;
     }
-    plat_store(&g_stop, 0), plat_store(&g_known, 0);
+    plat_store(&g_stop, 0), plat_store(&g_known, 0), plat_store(&g_told, 0), plat_store(&g_first, 0), plat_store(&g_recall, 0);
     g_led[0] = 0;
     __atomic_store_n(&g_inf, inf, __ATOMIC_SEQ_CST);
     g_events = plat_thread_new(events, inf);
@@ -478,7 +641,7 @@ void net_stop(void) {
     }
     plat_store(&g_playing, 0);
     plat_lock(&g_lock);
-    g_nservers = -1, g_list_failed = 0, g_note[0] = 0;
+    g_nservers = -1, g_list_failed = 0, g_note[0] = g_silent[0] = 0;
     plat_unlock(&g_lock);
     plat_unlock(&g_life);
 }

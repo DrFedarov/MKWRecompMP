@@ -101,8 +101,8 @@ void online_core_mark_online(void);
 // 1 while the setup cannot change here: in the game's process once it went online. The start screen: never.
 int online_core_setup_locked(void);
 
-// The server in use: the setting `server`, else the official one; an address the official one had before is the official
-// one's too. 1, and its base address in out. The setting `identity` says whose accounts it takes ("": its own).
+// The server in use: the setting `server`. 1, and its base address in out; 0: none yet (net.h finds the official one in
+// Infinity's list and keeps it there). The setting `identity` says whose accounts it takes ("": its own).
 int online_core_server(char *out, size_t cap);
 
 // The host's settings and log, for the core's jobs and the pages. 0 / nothing when the core is not running.

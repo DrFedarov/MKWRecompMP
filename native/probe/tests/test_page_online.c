@@ -4,7 +4,7 @@
 //
 //   python native/probe/build_plugin.py --test-ui        (also part of --test on Linux)
 //
-//   - Status in the start screen: a play_on=nextendo left by 2.0.6 or older, the official server, nobody signed in, no
+//   - Status in the start screen: a play_on=nextendo left by 2.0.6 or older, no server, nobody signed in, no
 //     consent, ready;
 //   - Status in the game, a snapshot per seat state: none, in line (the toast replaced in place as the line moves),
 //     seated (with and without a room), refused (the server's code in the page's words), not reachable, given back;
@@ -28,7 +28,6 @@
 
 static char g_text[16384];
 static char g_host[64];
-#define OFFICIAL "official.localhost:9"   // build_plugin.py TEST_SERVER
 #define SIGN_IN "Sign in to play online (Mods > MKWRecompMP > Options > Account)."
 
 #define EXPECT_TEXT(got, want)                                                                 \
@@ -71,8 +70,8 @@ int main(int argc, char **argv) {
     friendsvc_set_pace(20, 100);
     char want[4096];
 
-    // ---- the start screen. A player who chose the retired Nextendo provider (2.0.6 or older): Infinity, on the official
-    // server until they take another
+    // ---- the start screen. A player who chose the retired Nextendo provider (2.0.6 or older): Infinity, on no server yet
+    // (without the library, which this test has not, there is no list to find the official one in)
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
     fake_ui_setting("play_on", "nextendo");
     fake_ui_setting("nx_pid", "1800000001");
@@ -81,7 +80,7 @@ int main(int argc, char **argv) {
            fake_ui_has(MKW_UI_NAV_ITEM, "online/friends") && fake_ui_has(MKW_UI_NAV_ITEM, "online/lobby") &&
            !fake_ui_has(MKW_UI_NAV_ITEM, "online/races") && fake_ui_has(MKW_UI_NAV_ITEM, "online/voice"));
     ready();
-    expect_status("card on.network \"" OFFICIAL "\" \"" SIGN_IN "\" icon=globe warn\n");
+    expect_status("card on.network \"No server chosen\" \"You play offline. Choose a server in Mods > MKWRecompMP > Options > Account.\" icon=globe warn\n");
     // the one-time cleanup on the core's worker: the provider's settings go, play_on is Infinity's
     for (int i = 0; i < 5000 && !fake_ui_setting_is("play_on", "mkwmp"); i++) plat_sleep_ms(2);
     assert(fake_ui_setting_is("play_on", "mkwmp") && fake_ui_setting_is("nx_pid", ""));

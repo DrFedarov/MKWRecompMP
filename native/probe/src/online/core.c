@@ -137,9 +137,11 @@ int online_core_post(OnlineJob job, void *arg) {
 
 int online_core_server(char *out, size_t cap) {
     char server[256] = "";
+    if (cap) out[0] = 0;
     online_core_setting_get("server", server, sizeof server);
-    if (!server[0] || seatapi_retired(server)) snprintf(server, sizeof server, "%s", SEATAPI_DEFAULT_SERVER);
-    return seatapi_base(server, out, cap);
+    if (seatapi_base(server, out, cap)) return 1;
+    if (cap) out[0] = 0;
+    return 0;
 }
 
 // ---- the account: a server's own (<id>.ini: consent18, pin_name, pin), else Infinity's

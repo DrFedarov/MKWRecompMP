@@ -166,6 +166,22 @@ int main(int argc, char **argv) {
     printf("voice settings from the mod's settings, live; the device list kept for the tab\n");
     printf("friends, voice settings and mutes, no room\n");
 
+    // no server in the settings, and no library to find one: no seat and no server asked; then the one the settings have
+    char at[256];
+    snprintf(at, sizeof at, "%s", c.server);
+    c.server[0] = 0;
+    seatd_stop();
+    seatd_start(&c);
+    seat_parse(req("POST", "/local/v1/seat", NULL, &body), body, &r);
+    assert(r.state == SEAT_UNAVAILABLE && strstr(body, "no server"));
+    s_set("server", at);
+    seat_parse(req("POST", "/local/v1/seat", NULL, &body), body, &r);
+    assert(r.state == SEAT_SEATED);
+    s_set("server", NULL);
+    seatd_stop();
+    snprintf(c.server, sizeof c.server, "%s", at);
+    printf("no server yet: no seat, until the settings have one\n");
+
     // a profile the server purged (30 days unused) comes back with the PIN the mod saved
     snprintf(c.name, sizeof c.name, "Nobody");
     seatd_stop();

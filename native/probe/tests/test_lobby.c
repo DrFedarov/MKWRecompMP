@@ -380,8 +380,9 @@ static void test_pages(void) {
     snprintf(races_file, sizeof races_file, "%s" SEP "races.json", races_dir);
     put_file(races_dir, "races.json");
 
-    // ---- the default server, no gamertag: the lobby's entry names the server, nothing to report to
+    // ---- a server that isn't there, no gamertag: the lobby's entry names the server, nothing to report to
     fake_ui_reset(MKW_UI_HOST_GAME, NULL);
+    fake_ui_setting("server", "http://server.localhost:9");
     assert(mkwmp_ui_start(fake_ui_api(), "1.7.0-test"));
     assert(fake_ui_has(MKW_UI_NAV_ITEM, "online/lobby") && !fake_ui_has(MKW_UI_NAV_ITEM, "online/races") && fake_ui_has(MKW_UI_PAGE, "player") &&
            !fake_ui_has(MKW_UI_PAGE, "race") && fake_ui_has(MKW_UI_PAGE, "report") && fake_ui_refusals() == 0);

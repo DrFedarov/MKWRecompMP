@@ -46,8 +46,19 @@ typedef struct NetServer {
 enum { NET_SERVERS = 60 };
 void net_look(void);                    // a page shows the list: it is read again now and then
 int net_servers(NetServer *out, int cap, int *failed);   // the official ones first, then the nearest; -1: not read yet
-// The player wants to play there: the server is asked who it is, then taken. How it went is net_note's.
-void net_choose(const char *address);
+// 1: Infinity's list has it as an official server, 0: it doesn't, -1: the list was not read yet. Nothing else says so.
+int net_official(const char *address);
+// No server's address is in the mod. A player without one gets the official one of the list: of those that answer, the
+// nearest; the setting `server` keeps it, so the next start needs no list. A server kept there stays while it answers. One
+// that doesn't, isn't in the list and wasn't typed in by the player gives way to the official one. Until there is one the
+// list is read again and again.
+// Why there is no server to play on, in words for the player; NULL: one is being looked for, or there is no library.
+const char *net_no_server(void);
+// For the game without the mod's pages (seatd.c), nothing waits: 1 and the official server, when there is one.
+int net_first(char *out, size_t cap);
+// The player wants to play there: the server is asked who it is, then taken. How it went is net_note's. typed: the player
+// wrote the address themselves, and it is theirs to change.
+void net_choose(const char *address, int typed);
 // Counts up when Infinity says that the friends changed. Asking the library for them makes it read them from the network every
 // few seconds: who only keeps them asks when this moved.
 uint32_t net_friends_rev(void);

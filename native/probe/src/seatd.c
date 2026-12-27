@@ -7,6 +7,7 @@
 #include "log.h"
 #include "natcheck.h"
 #include "notify.h"
+#include "online/core.h"
 #include "online/net.h"
 #include "plat.h"
 #include "seatapi.h"
@@ -185,6 +186,10 @@ static void watcher(void *unused) {
     char cursor[64] = "", next[64], token[160] = "";
     int have = 0, backoff = 5;
     for (;;) {
+        if (!C.server[0]) {   // not known yet (server_known)
+            plat_sleep_ms(1000);
+            continue;
+        }
         if (!token[0]) {
             SeatApiResult r = seatapi_presence(C.server, C.name, C.pin, token, sizeof token);
             if (!token[0] && restored(&r)) r = seatapi_presence(C.server, C.name, C.pin, token, sizeof token);
@@ -234,7 +239,7 @@ void seatd_start(const SeatdConfig *cfg) {
     mutes_load();
     if (cfg->watch_friends && !C.infinity && !g_watching) g_watching = plat_thread_start(watcher, NULL);
     plat_unlock(&g_lock);
-    mkwmp_log("seat: no launcher; the plugin signs in to %s as %s itself (%d muted player(s) kept)", C.server, C.name,
+    mkwmp_log("seat: no launcher; the plugin signs in to %s as %s itself (%d muted player(s) kept)", C.server[0] ? C.server : "the official server", C.name,
               g_nmutes);
 }
 
@@ -279,6 +284,30 @@ static void seat_tell(int state, const SeatApiView *v, const SeatApiResult *why)
         snprintf(s.message, sizeof s.message, "%s", why->message);
     }
     g_seat_sink(&s);
+}
+
+// The settings name no server: Infinity's list has the official one, which they keep from now on. Waited for a moment; the
+// game asks again. Lock held.
+static int server_known(SeatApiResult *r) {
+    enum { WAIT_MS = 10000 };
+    char now[256] = "";
+    for (uint64_t from = plat_ms(); !C.server[0]; plat_sleep_ms(50)) {
+        if (C.setting_get && C.setting_get("server", now, sizeof now) && seatapi_base(now, C.server, sizeof C.server)) break;   // the pages' part (net.c) was first
+        C.server[0] = 0;
+        if (!online_core_running() && net_first(C.server, sizeof C.server)) {
+            if (C.setting_set) C.setting_set("server", C.server);
+            break;
+        }
+        C.server[0] = 0;
+        if (plat_load(&g_leaving) || net_missing() || net_no_server() || plat_ms() - from > WAIT_MS) {
+            const char *why = net_no_server();
+            memset(r, 0, sizeof *r);
+            snprintf(r->code, sizeof r->code, "NO_SERVER");
+            snprintf(r->message, sizeof r->message, "%s", why ? why : "There is no server to play on yet");
+            return 0;
+        }
+    }
+    return 1;
 }
 
 // The lobby, its CA and the voice port, once per game (lock held).
@@ -411,9 +440,14 @@ static SeatApiResult join(SeatApiView *v) {
 }
 
 static int seat(char *buf, size_t cap, const char **body) {
-    fetch_status();
     SeatApiView v;
     SeatApiResult r;
+    if (!server_known(&r)) {
+        mkwmp_event("seat: no server: %s", r.message);
+        seat_tell(SEATD_SEAT_UNAVAILABLE, NULL, &r);
+        return reply(buf, cap, body, 503, "{\"state\":\"unavailable\",\"message\":\"%s\"}", clean(r.message));
+    }
+    fetch_status();
     if (g_sid[0]) {
         r = seatapi_poll(C.server, g_sid, g_skey, &v);   // the heartbeat
         if (r.status == 200) {
@@ -477,6 +511,7 @@ static int friends(char *buf, size_t cap, const char **body) {
         *body = buf;
         return 200;
     }
+    if (!C.server[0]) return reply(buf, cap, body, 503, "{\"state\":\"unavailable\"}");
     plat_lock(&g_flock);
     int have = g_have_friends;
     if (have) f = g_friends;

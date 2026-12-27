@@ -345,6 +345,8 @@
  "server.changed": "Your server has changed",
  "server.here": "You are on that server already. Look for your friend in the game.",
  "server.list_down": "Nothing was changed: the server to join is %s, and the server list can't be read right now. Try again later.",
+ "server.none": "The server list can't be reached, so there is no server to play on yet. The mod tries again by itself.",
+ "server.none_answers": "No official server answers right now, so there is no server to play on yet. The mod tries again by itself.",
  "server.unlisted": "Nothing was changed: the server to join is %s, which isn't in the server list. If you trust it, type its address in Options > Account.",
  "setup.locked": "Online play started with this setup: start the game again to change it.",
  "support.debug": "Debug Mode",

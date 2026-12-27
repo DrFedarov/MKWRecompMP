@@ -16,10 +16,10 @@ typedef struct OwnAccount {
 } OwnAccount;
 // The player's account on this server, never another server's or Infinity's. 1 with a name.
 int own_read(const char *server, OwnAccount *out);
-// server is the one in use from now on; identity: whose accounts it takes ("": its own).
+// server is the one in use from now on; identity: whose accounts it takes ("": its own). An account that a version before
+// 2.1.0 kept for the official server is found again, whatever that server's address is now.
 void own_select(const char *server, const char *identity);
 void own_follow(const char *server, const char *identity);   // the same, if server still is the one in use
-void own_official_moved(void);          // an address the official server had before is replaced in the settings
 void own_policy_changed(const char *server);   // what the player accepted is out of date: they are asked again
 void own_keep(const char *server, const OwnAccount *account);
 void own_forget(const char *server);    // signed out here; the account stays on the server

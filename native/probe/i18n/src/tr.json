@@ -238,6 +238,8 @@
  "server.changed": "Sunucun değişti",
  "server.unlisted": "Hiçbir şey değişmedi: katılınacak sunucu %s ve sunucu listesinde yok. Ona güveniyorsan adresini Seçenekler > Hesap bölümüne yaz.",
  "server.list_down": "Hiçbir şey değişmedi: katılınacak sunucu %s ve sunucu listesi şu anda okunamıyor. Daha sonra tekrar dene.",
+ "server.none": "Sunucu listesine ulaşılamıyor, bu yüzden henüz oynanacak bir sunucu yok. Mod kendiliğinden yeniden dener.",
+ "server.none_answers": "Şu anda hiçbir resmi sunucu yanıt vermiyor, bu yüzden henüz oynanacak bir sunucu yok. Mod kendiliğinden yeniden dener.",
  "inf.held": "Bunun artık bitmiş olması gerekiyorsa çıkış yapıp yeniden giriş yap.",
  "inf.policy": "Gizlilik politikası",
  "inf.loading": "Infinity'ye bağlanılıyor...",

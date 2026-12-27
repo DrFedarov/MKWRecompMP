@@ -237,6 +237,8 @@
  "server.changed": "Twój serwer się zmienił",
  "server.unlisted": "Nic nie zmieniono: serwer, do którego chcesz dołączyć, to %s, a nie ma go na liście serwerów. Jeśli mu ufasz, wpisz jego adres w Opcje > Konto.",
  "server.list_down": "Nic nie zmieniono: serwer, do którego chcesz dołączyć, to %s, a listy serwerów nie da się teraz odczytać. Spróbuj później.",
+ "server.none": "Lista serwerów jest nieosiągalna, więc nie ma jeszcze serwera do gry. Mod sam spróbuje ponownie.",
+ "server.none_answers": "Żaden oficjalny serwer teraz nie odpowiada, więc nie ma jeszcze serwera do gry. Mod sam spróbuje ponownie.",
  "inf.held": "Jeśli to powinno już minąć, wyloguj się i zaloguj ponownie.",
  "inf.policy": "Polityka prywatności",
  "inf.loading": "Łączenie z Infinity...",

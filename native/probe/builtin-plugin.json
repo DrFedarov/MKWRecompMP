@@ -97,8 +97,6 @@
     "MKWMP_VERSION=\"dev\"",
     "NPLN_PRODUCT_ID=\"mkwmp\"",
     "NPLN_PRODUCT_GAME=\"mkwrecompmp\"",
-    "NPLN_DEFAULT_SERVER=\"https://mkwrecompmp.infinitymp.dev\"",
-    "NPLN_RETIRED_SERVER=\"https://mkw.anarqz.dev,http://216.238.102.237:7000,https://mkwrecompmp.anarqz.dev\"",
     "INFINITY_PRODUCT_ID=\"mkwmp\"",
     "INFINITY_PRODUCT_NAME=\"MKWRecompMP\"",
     "INFINITY_PRODUCT_REPO=\"anarqz/MKWRecompMP\"",

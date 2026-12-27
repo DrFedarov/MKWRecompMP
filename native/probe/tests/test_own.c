@@ -5,7 +5,7 @@
 //   python native/probe/build_plugin.py --test-ui        (also part of --test on Linux)
 //
 //   - the settings: whose account is in use, what is kept for each server, an Infinity account of 2.0.21 found again by
-//     2.0.21 after this version ran, a retired address, a policy that changed;
+//     2.0.21 after this version ran, the official server's account under its older key, a policy that changed;
 //   - the page: signing in, a wrong PIN, the policy, a new gamertag and its PIN, signing out, deleting, and no library.
 // With the library: tests/online.py.
 #undef NDEBUG
@@ -85,21 +85,54 @@ static void test_settings(void) {
     own_forget(two);
     assert(IS("pin_name", "") && IS("pin", "") && !own_read(two, &a));
 
-    fake_ui_setting("server", "https://mkwrecompmp.anarqz.dev");   // the official server's address of 2.0.15
-    own_official_moved();
-    assert(IS("server", SEATAPI_DEFAULT_SERVER));
     assert(fake_ui_close() == 1);
-    printf("settings: whose account it is, one kept per server, 2.0.21 finds its own again, a retired address\n");
+
+    // the official server's account of 2.0.21, which has it under one key whatever the address: for the address it was kept
+    // for, and for no other server while Infinity's list doesn't call it official (with the list: tests/online.py)
+#define KEPT "acct.d7d3d6c1b5ac669f."
+    fake_ui_reset(MKW_UI_HOST_GAME, NULL);
+    fake_ui_setting("acct.list", "d7d3d6c1b5ac669f");
+    fake_ui_setting(KEPT "server", one);
+    fake_ui_setting(KEPT "name", "Ann");
+    fake_ui_setting(KEPT "pin", "135790");
+    fake_ui_setting(KEPT "consent", "1");
+    fake_ui_setting("server", two);
+    fake_ui_setting("identity", infinity);
+    assert(mkwmp_ui_start(fake_ui_api(), "test"));
+    assert(!own_read(two, &a) && !own_read("https://three.example", &a) && own_read(one, &a) && !strcmp(a.pin, "135790"));
+    own_select(one, "");
+    assert(IS("server", one) && IS("pin_name", "Ann") && IS("pin", "135790") && IS("consent18", "1"));
+    own_forget(one);
+    assert(!own_read(one, &a) && IS("pin", "") && IS(KEPT "pin", "135790"));
+    own_follow(one, "");
+    own_select(two, "");
+    own_select(one, "");
+    assert(!own_read(one, &a) && IS("pin", ""));   // signed out is signed out
+    snprintf(a.name, sizeof a.name, "Eve"), snprintf(a.pin, sizeof a.pin, "975310"), a.consent = 0;
+    own_keep(one, &a);
+    assert(IS("pin", "975310") && IS(KEPT "name", "Eve") && IS(KEPT "pin", "975310") && IS(KEPT "server", one) && IS(KEPT "consent", "0"));   // 2.0.21 has it too
+    assert(fake_ui_close() == 1);
+
+    // an account in use and no server: the official one's, whom 2.0.21 never made choose. Another server never gets it
+    fake_ui_reset(MKW_UI_HOST_GAME, NULL);
+    fake_ui_setting("pin_name", "Ann");
+    fake_ui_setting("pin", "135790");
+    fake_ui_setting("consent18", "1");
+    assert(mkwmp_ui_start(fake_ui_api(), "test"));
+    own_select(two, "");
+    assert(IS("server", two) && IS("pin", "") && !own_read(two, &a) && IS(KEPT "name", "Ann") && IS(KEPT "pin", "135790"));
+    assert(fake_ui_close() == 1);
+    printf("settings: whose account it is, one kept per server, 2.0.21 finds its own again, the official server's older key\n");
 }
 
 static void test_page(void) {
     char base[300], token[160], pin[8] = "";
-    // ---- on the official server without the library: the account can't be reached, and that is said
+    // ---- no server, and no library to find one: the account can't be reached, and that is said
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
     assert(mkwmp_ui_start(fake_ui_api(), "test"));
     PAGE(1);
     WAIT(SAYS("text warn \"A part of the mod is missing (the Infinity library). Install MKWRecompMP again to sign in.\"\n"));
-    assert(strstr(g_text, "text dim \"The server list can't be read right now.\"\n") && strstr(g_text, "card srv.used \"official.localhost:9\" \"The server you play on\""));
+    assert(strstr(g_text, "text dim \"The server list can't be read right now.\"\n") && !strstr(g_text, "srv.used"));
     // an address that is none, and a server that isn't there
     fake_ui_value_text("srv.address", "no address");
     PAGE(0);
@@ -119,7 +152,7 @@ static void test_page(void) {
     PAGE(0);
     fake_ui_press("srv.use");
     WAIT(SAYS("heading") || SAYS("section \"Your gamertag on this server\"\n"));
-    assert(IS("server", g_server) && strstr(g_text, "text normal \"This server has accounts of its own. Don't use your Infinity PIN here.\"\n"));
+    assert(IS("server", g_server) && IS("server_typed", g_server) && strstr(g_text, "text normal \"This server has accounts of its own. Don't use your Infinity PIN here.\"\n"));
     // a wrong PIN, then a banned gamertag, then the right one
     fake_ui_value_text("own.name", "Rafa");
     fake_ui_value_text("own.pin", "999999");

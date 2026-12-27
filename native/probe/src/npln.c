@@ -681,7 +681,7 @@ static void net_init(void) {
     g_server.sin_port = htons((unsigned short)pnum);
     g_server.sin_addr.s_addr = inet_addr(host);
     if (g_server.sin_addr.s_addr == INADDR_NONE) {
-        // Hostname (e.g. mkwlb.anarqz.dev): resolve once, IPv4.
+        // Hostname (e.g. lobby.example): resolve once, IPv4.
         uint8_t ip[4];
         if (plat_dns_ipv4(host, ip)) {
             memcpy(&g_server.sin_addr, ip, 4);

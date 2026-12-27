@@ -345,6 +345,8 @@
  "server.changed": "O teu servidor mudou",
  "server.here": "Já estás nesse servidor. Procura o teu amigo no jogo.",
  "server.list_down": "Nada mudou: o servidor para entrar é %s, e a lista de servidores não pode ser lida agora. Tenta mais tarde.",
+ "server.none": "Não é possível aceder à lista de servidores, por isso ainda não há servidor onde jogar. O mod volta a tentar sozinho.",
+ "server.none_answers": "Nenhum servidor oficial responde neste momento, por isso ainda não há servidor onde jogar. O mod volta a tentar sozinho.",
  "server.unlisted": "Nada mudou: o servidor para entrar é %s, que não está na lista de servidores. Se confias nele, escreve o endereço em Opções > Conta.",
  "setup.locked": "O jogo online começou com esta configuração: reinicie o jogo para a alterar.",
  "support.debug": "Modo de depuração",

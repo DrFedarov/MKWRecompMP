@@ -22,7 +22,7 @@ static void clean_text(void) {
         {"GET https://play.example.net:7000/seat/v1/status failed", "GET https://<address>/seat/v1/status failed"},
         {"http://1.2.3.4:7002, http://[2001:db8::1]:80/x", "http://<address>, http://<address>/x"},
         {"https://github.com@evil.example.net/ https://notgithub.com/", "https://<address>/ https://<address>/"},
-        {"https://mkwrecompmp.infinitymp.dev/a https://api.github.com/b", NULL},
+        {"https://beholder.infinitymp.dev/a https://api.github.com/b", NULL},
         {"[12:30:11.250] 2026-12-26 12:30:11 Windows 10.0.26300, driver 32.0.15.7270, v0.1.26, 1.2.3.4.5", NULL},
         {"std::string Foo::bar 1:2 ::", NULL}, {"", NULL},
     };
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
 
     // what 2.0.21 and mkw-recomp left there
     put(mod, "mkwmp.log", "=== mkwmp 2.0.21 ===\r\nPia UDP peer 203.0.113.7:50312 redirected to loopback\r\nseat: status of https://play.example.net: 0\r\n");
-    put(logs, "mkw.log", "bsd: connect 198.51.100.9:443\nseat: status of https://mkwrecompmp.infinitymp.dev: 200\n");
+    put(logs, "mkw.log", "bsd: connect 198.51.100.9:443\ninfinity: https://beholder.infinitymp.dev: 200\n");
     put(logs, "mkw.1.log", "");
     FILE *f = plat_fopen(at(logs, "mkw.1.log"), "wb");
     assert(f);

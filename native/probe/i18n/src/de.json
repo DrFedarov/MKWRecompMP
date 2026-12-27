@@ -237,6 +237,8 @@
  "server.changed": "Dein Server hat gewechselt",
  "server.unlisted": "Nichts wurde geändert: Der Server zum Beitreten ist %s, und er steht nicht in der Serverliste. Wenn du ihm vertraust, gib seine Adresse unter Optionen > Konto ein.",
  "server.list_down": "Nichts wurde geändert: Der Server zum Beitreten ist %s, und die Serverliste kann gerade nicht gelesen werden. Versuche es später noch einmal.",
+ "server.none": "Die Serverliste ist nicht erreichbar, daher gibt es noch keinen Server zum Spielen. Die Mod versucht es von selbst erneut.",
+ "server.none_answers": "Gerade antwortet kein offizieller Server, daher gibt es noch keinen Server zum Spielen. Die Mod versucht es von selbst erneut.",
  "inf.held": "Wenn das inzwischen vorbei sein sollte, melde dich ab und wieder an.",
  "inf.policy": "Datenschutzerklärung",
  "inf.loading": "Verbinde mit Infinity …",

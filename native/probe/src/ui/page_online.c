@@ -7,6 +7,7 @@
 #include "ui.h"
 
 #include "../online/core.h"
+#include "../online/net.h"
 #include "../online/own.h"
 #include "account_text.h"   // mkwmp_account_ready
 #include "discord_link.h"
@@ -92,6 +93,11 @@ static const char *refusal_text(const SeatdSeat *s) {
     return s->message[0] ? s->message : s->code;
 }
 
+static const char *unavailable_text(const SeatdSeat *s) {   // the server's, or that there is none (seatd.c)
+    const char *why = strcmp(s->code, "NO_SERVER") ? NULL : net_no_server();
+    return why ? why : kOnline.unavailable_text;
+}
+
 static void job_policy_changed(void *arg) {
     (void)arg;
     char server[256];
@@ -126,7 +132,7 @@ void mkwmp_online_seat(const SeatdSeat *seat) {
         if (!strcmp(now.code, "UPDATE_REQUIRED")) mkwmp_about_update_required();     // the page "update-required"
         break;
     case SEATD_SEAT_UNAVAILABLE:
-        if (moved) ui_toast(MKW_UI_TONE_WARN, "seat", kOnline.toast_offline, kOnline.unavailable_text);
+        if (moved) ui_toast(MKW_UI_TONE_WARN, "seat", kOnline.toast_offline, unavailable_text(&now));
         break;
     default: break;
     }
@@ -162,7 +168,7 @@ static int seat_line(const SeatdSeat *seat, uint64_t at, int game, char *title, 
         return MKW_UI_TONE_ERROR;
     case SEATD_SEAT_UNAVAILABLE:
         snprintf(title, tcap, "%s", kOnline.unavailable);
-        snprintf(text, xcap, "%s", kOnline.unavailable_text);
+        snprintf(text, xcap, "%s", unavailable_text(seat));
         return MKW_UI_TONE_WARN;
     default:
         snprintf(title, tcap, "%s", kOnline.seat_none);
@@ -208,7 +214,9 @@ static void build_status(const MkwUiBuilder *b, void *user) {
     }
     MkwUiIcon globe = ui_icon("globe"), shield = ui_icon("shield");
     if (!s.server[0]) {
-        b->card(b, "on.network", kOnline.no_server, kOnline.no_server_text, &globe, MKW_UI_TONE_WARN);
+        const char *why = net_no_server();
+        b->card(b, "on.network", kOnline.no_server, why ? why : net_missing() ? kOnline.no_server_text : TR("inf.looking", "Looking for servers..."), &globe,
+                MKW_UI_TONE_WARN);
     } else {
         char host[200];
         mkwmp_server_host(s.server, host, sizeof host);
@@ -256,6 +264,12 @@ void mkwmp_online_play_clicked(int online, const char *name) {
         char title[200];
         snprintf(title, sizeof title, TR("online.playing_as", "Playing as %s on %s"), name && name[0] ? name : "?", "Infinity");
         ui_toast(MKW_UI_TONE_INFO, "playing-as", title, "");
+        return;
+    }
+    char server[256];
+    const char *why = online_core_server(server, sizeof server) ? NULL : net_no_server();
+    if (why) {   // nothing for the player to set up: the mod looks for a server
+        ui_toast(MKW_UI_TONE_WARN, "setup-needed", kOnline.toast_offline, why);
         return;
     }
     if (mkwmp_account_ready()) return;   // set up, but the server or the session did not answer: their notices say why

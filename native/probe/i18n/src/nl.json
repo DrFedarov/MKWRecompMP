@@ -237,6 +237,8 @@
  "server.changed": "Je server is gewijzigd",
  "server.unlisted": "Er is niets gewijzigd: de server om aan mee te doen is %s, en die staat niet in de serverlijst. Vertrouw je hem, typ dan het adres bij Opties > Account.",
  "server.list_down": "Er is niets gewijzigd: de server om aan mee te doen is %s, en de serverlijst kan nu niet worden gelezen. Probeer het later opnieuw.",
+ "server.none": "De serverlijst is niet bereikbaar, dus er is nog geen server om op te spelen. De mod probeert het vanzelf opnieuw.",
+ "server.none_answers": "Er antwoordt nu geen officiële server, dus er is nog geen server om op te spelen. De mod probeert het vanzelf opnieuw.",
  "inf.held": "Als dit intussen voorbij zou moeten zijn, meld je dan af en weer aan.",
  "inf.policy": "Privacybeleid",
  "inf.loading": "Verbinden met Infinity…",

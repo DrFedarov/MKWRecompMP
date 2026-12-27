@@ -186,16 +186,11 @@ def test_env(folder, **more):
                 INFINITY_RECORDS=nowhere, **more)
 
 
-TEST_SERVER = "http://official.localhost:9"
-
-
 def ui_program(zig, windows, target, out_dir, name, more=()):
     """tests/<name>.c for the host with the native UI's sources, the plat files they call and the fake "ui" extension:
     they must need nothing else of the mod (no plugin API, no log), but what `more` names."""
     exe = out_dir / (name + (".exe" if windows else ""))
-    # the official server is one that isn't there: a test never asks the real one anything
-    flags = [f'-DNPLN_DEFAULT_SERVER="{TEST_SERVER}"' if f.startswith("-DNPLN_DEFAULT_SERVER=") else f for f in CORE_FLAGS]
-    run([zig, "cc", "-target", target, "-O1", "-Wall", "-Wextra", "-Werror", *flags, "-o", str(exe),
+    run([zig, "cc", "-target", target, "-O1", "-Wall", "-Wextra", "-Werror", *CORE_FLAGS, "-o", str(exe),
          str(HERE / "tests" / (name + ".c")), str(HERE / "tests" / "fake_ui.c")]
         + [source(s) for s in NATIVE_UI + NATIVE_UI_NEEDS + (NATIVE_UI_NEEDS_WIN if windows else NATIVE_UI_NEEDS_POSIX)]
         + [str(HERE / "tests" / s) if s.startswith("stub_") else source(s) for s in more]
@@ -338,7 +333,7 @@ def test_support(zig, windows, target, out_dir):
             files = {n: z.read(n) for n in z.namelist()}
     want = {"report.txt", "index.txt", "mkwmp.log", "mkw-recomp/mkw.log", "mkw-recomp/mkw.1.log", "crash/mkwmp-crash.log", "perf/run.prof.f12"}
     leaks = [(n, a) for n, data in files.items() for a in (b"203.0.113", b"198.51.100", b"192.0.2", b"play.example", b"333333") if a in data]
-    kept = [(b"mkwmp 2.0.21 ===\r\nPia UDP peer <address>:50312 redirected", "mkwmp.log"), (b"mkwrecompmp.infinitymp.dev: 200", "mkw-recomp/mkw.log"),
+    kept = [(b"mkwmp 2.0.21 ===\r\nPia UDP peer <address>:50312 redirected", "mkwmp.log"), (b"beholder.infinitymp.dev: 200", "mkw-recomp/mkw.log"),
             (b" (cut)\nthe end", "mkw-recomp/mkw.1.log"), (b"Account: <address>:7000", "report.txt")]
     if set(files) != want or leaks or any(text not in files[n] for text, n in kept) or not files["mkw-recomp/mkw.1.log"].endswith(b"the end"):
         sys.exit(f"build_plugin.py: the bug report has {sorted(files)}, with {leaks}; report.txt: {files.get('report.txt')!r}")

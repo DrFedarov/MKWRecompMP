@@ -237,6 +237,8 @@
  "server.changed": "O teu servidor mudou",
  "server.unlisted": "Nada mudou: o servidor para entrar é %s, que não está na lista de servidores. Se confias nele, escreve o endereço em Opções > Conta.",
  "server.list_down": "Nada mudou: o servidor para entrar é %s, e a lista de servidores não pode ser lida agora. Tenta mais tarde.",
+ "server.none": "Não é possível aceder à lista de servidores, por isso ainda não há servidor onde jogar. O mod volta a tentar sozinho.",
+ "server.none_answers": "Nenhum servidor oficial responde neste momento, por isso ainda não há servidor onde jogar. O mod volta a tentar sozinho.",
  "inf.held": "Se isto já devia ter acabado, termina a sessão e inicia-a de novo.",
  "inf.policy": "Política de privacidade",
  "inf.loading": "A ligar ao Infinity…",

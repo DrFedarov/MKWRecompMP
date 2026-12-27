@@ -545,9 +545,9 @@ int main(void) {
     assert(!strcmp(cc.host, "127.0.0.1") && cc.port == 8900 && cc.slot == 1);
     assert(!strcmp(cc.name, "Bia"));
     assert(cc.launcher_port == 0);
-    mkwmp_config_parse("server = \"mkwlb.anarqz.dev:8905\"\nlauncher = \"127.0.0.1:47820\"\n"
+    mkwmp_config_parse("server = \"lobby.example:8905\"\nlauncher = \"127.0.0.1:47820\"\n"
                        "launcher_token = \"ab12\"\n", &cc);
-    assert(!strcmp(cc.host, "mkwlb.anarqz.dev") && cc.port == 8905);
+    assert(!strcmp(cc.host, "lobby.example") && cc.port == 8905);
     assert(!strcmp(cc.launcher_host, "127.0.0.1") && cc.launcher_port == 47820 && !strcmp(cc.launcher_token, "ab12"));
 
     // Local seat API replies (launcher contract).

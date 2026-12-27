@@ -30,11 +30,9 @@ from modcore import product_defines  # noqa: E402
 APP_ID = "app_mkwmp_07d6474bae26a23ffdd686ee"
 # game: what a seat server's friends and presence call this game; id stays for the accounts, the folders and the release
 # files
-PRODUCT = dict(id="mkwmp", game="mkwrecompmp",
-               default_server="https://mkwrecompmp.infinitymp.dev",   # the official server, on infinitymp.dev since 2.0.16
-               # its old addresses, the oldest first (whose key its kept profiles stay under): the name that no longer
-               # resolves, the plain address of 2026-12-06, and its anarqz.dev name (both still answer)
-               retired_server="https://mkw.anarqz.dev,http://216.238.102.237:7000,https://mkwrecompmp.anarqz.dev")
+# No game server's address is in the mod: the servers, and which one is official, are Beholder's list alone (online/net.c).
+# tools/release/folders.py refuses a file with one.
+PRODUCT = dict(id="mkwmp", game="mkwrecompmp")
 # the names the SDK's parts and the updater take; the release's key is the one SHA256SUMS is signed with (tools/release)
 NAMES = parts.defines(id="mkwmp", name="MKWRecompMP", repo="anarqz/MKWRecompMP", env="MKWMP",
                       release_key="release1:Zuvb-AuF9DcXEzXRSu49EFrb2ilCQnJl1e4ApQJI9Dw")

@@ -36,8 +36,9 @@ def free(kind=socket.SOCK_STREAM):
 
 
 SEAT_PORT = free()
-LISTED = [True]   # whether Infinity's list has this server
 SEAT = f"http://mkwmp.localhost:{SEAT_PORT}"   # a name, as Infinity lists no server at an address like 127.0.0.1
+USUAL = [("Alive", False, SEAT), ("Down, and official", True, "http://gone.localhost:9")]
+LIST = [USUAL]   # Infinity's list of servers: (name, official, address) each; None: it can't be read
 
 
 def answers(url, process, seconds=30):
@@ -83,11 +84,11 @@ def lists(beholder):
 
         def answer(self, body):
             if self.path.split("?")[0].endswith("/listings"):
-                def item(n, name, official, endpoint):
-                    return {"id": f"S{n}", "name": name, "region": "test", "version": "1", "players": n, "capacity": 50,
-                            "endpoint": endpoint, "official": official, "meta": {}}
-                status, said = 200, json.dumps({"kind": "server", "items": [
-                    *([item(1, "Alive", False, SEAT)] if LISTED[0] else []), item(0, "Down, and official", True, "http://gone.localhost:9")]}).encode()
+                status, said = 503, b"{}"
+                if LIST[0] is not None:
+                    status, said = 200, json.dumps({"kind": "server", "items": [
+                        {"id": f"S{n}", "name": name, "region": "test", "version": "1", "players": int(endpoint == SEAT), "capacity": 50,
+                         "endpoint": endpoint, "official": official, "meta": {}} for n, (name, official, endpoint) in enumerate(LIST[0])]}).encode()
             else:
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "content-length", "connection")}
                 try:
@@ -190,25 +191,40 @@ def run(player_exe, library, server_exe, dev_exe, port):
                 if own.poll() is not None:
                     raise RuntimeError("the fake server ended")
                 time.sleep(0.1)
-            own_at = "http://127.0.0.1:" + at.read_text().strip()
+            own_at = "http://own.localhost:" + at.read_text().strip()
+            answers(own_at + "/seat/v1/status", own)
 
             def play(player, role):
                 folder = tmp / f"player-{role}"
                 folder.mkdir()
                 shutil.copy2(library, folder / library.name)
-                return start(role, [player_exe, folder, role, own_at if role == "own" else SEAT, identity],
+                return start(role, [player_exe, folder, role, own_at if role in OWN else SEAT, identity],
                              env=dict(env, **PLAY.get(role, {}), INFINITY_IDENTITY=identity, INFINITY_RECORDS=records, INFINITY_BEHOLDER=f"http://127.0.0.1:{listing.server_port}",
                                       INFINITY_ACCOUNTS_DIR=str(tmp / "infinity-dev" / player.lower())))
 
             PLAY = {"stale": {"INFINITY_PLAY": "http://nobody.localhost:9"}, "sent": {"INFINITY_PLAY": SEAT}}
+            OWN = ("own", "renamed", "found", "wrote", "unset")   # on the server with accounts of its own
+            LISTS = {   # what Infinity lists while these play, if not USUAL
+                "wary": USUAL[1:],
+                "first": [("Not official", False, own_at), ("Down, and official", True, "http://gone.localhost:9"), ("Official", True, SEAT)],
+                "bare": [("Far", False, own_at), ("Down, and official", True, "http://gone.localhost:9"), ("Official", True, SEAT)],
+                "renamed": [("Official", True, own_at), ("Alive", False, SEAT)],
+                "down": None}
             wrong, roles = [], []
-            for together in ([("Ann", "host"), ("Bob", "guest")], [("Cid", "banned"), ("new", "nobody"), ("Dan", "fresh")],
+            for together in ([("Dan", "first"), ("Ann", "moved"), ("Bob", "typed")], [("Dan", "bare")], [("Dan", "renamed"), ("Ann", "found"), ("Bob", "wrote"), ("new", "unset")], [("Dan", "down"), ("Ann", "again")],
+                             [("Ann", "host"), ("Bob", "guest")], [("Cid", "banned"), ("new", "nobody"), ("Dan", "fresh")],
                              [("Dan", "other"), ("Ann", "own")], [("Ann", "away"), ("Bob", "wary")], [("Dan", "stale")], [("Dan", "sent")], [("Dan", "leaves")], [("Bob", "refused")]):
-                LISTED[0] = ("Bob", "wary") not in together
+                LIST[0] = next((LISTS[role] for _, role in together if role in LISTS), USUAL)
                 if ("Bob", "refused") in together:   # this server's own ban
                     key = (data / "keys" / "lobby-tokens.txt").read_text(encoding="utf-8").split()[0]
                     assert ask(SEAT + "/seat/v1/lobby/bans", {"bans": [{"name": "Bob", "reason": "test"}]}, key)[0] // 100 == 2
-                for role, p in [(role, play(player, role)) for player, role in together]:
+                playing = [(role, play(player, role)) for player, role in together]
+                if ("Dan", "down") in together:   # the list is there again once the player was told that it isn't
+                    end = time.monotonic() + 60
+                    while b"down: told" not in (logs / "down.log").read_bytes() and time.monotonic() < end and playing[0][1].poll() is None:
+                        time.sleep(0.2)
+                    LIST[0] = LISTS["first"]
+                for role, p in playing:
                     roles.append(role)
                     try:
                         if p.wait(timeout=150):
