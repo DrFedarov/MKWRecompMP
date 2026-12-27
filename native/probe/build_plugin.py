@@ -125,7 +125,7 @@ NATIVE_UI = NATIVE_UI + ["ui/page_community.c"]
 ASSETS = HERE / "assets"
 # Options > Support: Found a Bug? (the logs as a zip: the SDK's part), Debug Mode, Performance log (mkw.ini lines:
 # online/perflog.c); plat_files_*.c: folders
-NATIVE_UI = NATIVE_UI + ["ui/page_support.c", "online/perflog.c"]
+NATIVE_UI = NATIVE_UI + ["ui/page_support.c", "ui/clean.c", "online/perflog.c"]
 NATIVE_UI_NEEDS_WIN = NATIVE_UI_NEEDS_WIN + ["plat_files_win.c"]
 NATIVE_UI_NEEDS_POSIX = NATIVE_UI_NEEDS_POSIX + ["plat_files_posix.c"]
 WIN_PLAT = WIN_PLAT + ["plat_files_win.c"]
@@ -320,7 +320,28 @@ def test_ui(zig, lib):
         run([str(exe), str(lib), str(mod_dir)], env=test_env(tmp))
     test_friends_online(zig, windows, target, out_dir)
     test_voice_page(zig, windows, target, out_dir)
+    test_support(zig, windows, target, out_dir)
     test_strings(zig, windows, target, out_dir)
+
+
+def test_support(zig, windows, target, out_dir):
+    """tests/test_support.c for the host: the bug report (ui/page_support.c) of a folder with an older version's logs, whose
+    zip is read here: every log is in it, and no player's address, crash dump or PIN."""
+    import tempfile
+    import zipfile
+    exe = ui_program(zig, windows, target, out_dir, "test_support")
+    with tempfile.TemporaryDirectory() as tmp:
+        report = pathlib.Path(tmp) / "report"
+        report.mkdir()
+        run([str(exe), str(pathlib.Path(tmp) / "work")], env=test_env(tmp, MKWMP_REPORT_DIR=str(report)))
+        with zipfile.ZipFile(next(report.glob("*.zip"))) as z:
+            files = {n: z.read(n) for n in z.namelist()}
+    want = {"report.txt", "index.txt", "mkwmp.log", "mkw-recomp/mkw.log", "mkw-recomp/mkw.1.log", "crash/mkwmp-crash.log", "perf/run.prof.f12"}
+    leaks = [(n, a) for n, data in files.items() for a in (b"203.0.113", b"198.51.100", b"192.0.2", b"play.example", b"333333") if a in data]
+    kept = [(b"mkwmp 2.0.21 ===\r\nPia UDP peer <address>:50312 redirected", "mkwmp.log"), (b"mkwrecompmp.infinitymp.dev: 200", "mkw-recomp/mkw.log"),
+            (b" (cut)\nthe end", "mkw-recomp/mkw.1.log"), (b"Account: <address>:7000", "report.txt")]
+    if set(files) != want or leaks or any(text not in files[n] for text, n in kept) or not files["mkw-recomp/mkw.1.log"].endswith(b"the end"):
+        sys.exit(f"build_plugin.py: the bug report has {sorted(files)}, with {leaks}; report.txt: {files.get('report.txt')!r}")
 
 
 def test_strings(zig, windows, target, out_dir):

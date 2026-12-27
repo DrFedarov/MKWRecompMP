@@ -18,10 +18,14 @@ int mkwmp_page_support_register(int order) {
 
 #include "ui.h"
 
+#include "clean.h"
+
 #include "../log.h"
 #include "../mkwmp_pin.h"
 #include "../online/core.h"
+#include "../online/datadir.h"
 #include "../online/perflog.h"
+#include "../plat_files.h"
 #include "plat.h"
 #include "account_text.h"
 #include "infinity_report.h"
@@ -97,11 +101,21 @@ static void job_write_perf(void *arg) {
     ui_invalidate();
 }
 
-// ---- Found a Bug? The SDK's report part packs the files and makes the issue's address (infinity_report.h).
+// ---- Found a Bug? The SDK's report part packs the files and makes the issue's address (infinity_report.h). Players put the
+// zip into a public issue: it gets copies of the logs without IP addresses (clean.h), made in the mod's data folder. A crash's
+// minidump stays where it is: it is a piece of the game's memory, where an address can't be found and taken out.
 typedef struct {
     char pin[MKWMP_PIN_MAX];   // a PIN or a whole device key: overwritten in the files
     char mod_dir[600], version[160], facts[600];
 } Prep;
+
+// The copy of a log that goes into the zip, as its file. 1: it is there.
+static int clean_copy(const char *from, char *to, size_t cap, int number, InfinityReportFile *f, const char *in_zip, uint32_t flags) {
+    char name[32];
+    snprintf(name, sizeof name, "bug-%d.log", number);
+    *f = (InfinityReportFile){to, in_zip, flags};
+    return mkwmp_data_path(to, cap, name) && mkwmp_clean_copy(from, to);
+}
 
 static void report_thread(void *arg) {
     Prep *p = arg;
@@ -119,29 +133,40 @@ static void report_thread(void *arg) {
         {"../../logs/mkw.2.log", "mkw-recomp/mkw.2.log", INFINITY_REPORT_IF_ROOM},
         {"../../logs/mkw.3.log", "mkw-recomp/mkw.3.log", INFINITY_REPORT_IF_ROOM},
         {"../../logs/mkw.4.log", "mkw-recomp/mkw.4.log", INFINITY_REPORT_IF_ROOM},
-        {"../../mkwmp-crash-*", "crash/", INFINITY_REPORT_IF_ROOM},
-        {"../../logs/perf/run.prof*", "perf/", INFINITY_REPORT_IF_ROOM},
     };
-    enum { FILES = sizeof kFiles / sizeof kFiles[0] };
-    static char path[FILES][700];   // one report at a time (g_state)
-    InfinityReportFile files[FILES];
+    enum { FILES = sizeof kFiles / sizeof kFiles[0], PERF = 64 };
+    static struct { char path[700], in_zip[300]; } copy[FILES + PERF];   // one report at a time (g_state)
+    static InfinityReportFile files[FILES + PERF];
+    static PlatDirEntry perf[PERF * 2];   // logs/perf/run.prof*: the performance log
+    char from[1000];
+    int n = 0;
     for (int i = 0; i < FILES; i++) {
-        snprintf(path[i], sizeof path[i], "%s/%s", p->mod_dir, kFiles[i].file);
-        files[i] = (InfinityReportFile){path[i], kFiles[i].in_zip, kFiles[i].flags};
+        snprintf(from, sizeof from, "%s/%s", p->mod_dir, kFiles[i].file);
+        snprintf(copy[n].in_zip, sizeof copy[n].in_zip, "%s", kFiles[i].in_zip);
+        n += clean_copy(from, copy[n].path, sizeof copy[n].path, n, &files[n], copy[n].in_zip, kFiles[i].flags);
+    }
+    snprintf(from, sizeof from, "%s/../../logs/perf", p->mod_dir);
+    const int found = plat_list_dir(from, perf, PERF * 2);
+    for (int i = 0; i < found && n < FILES + PERF; i++) {
+        if (perf[i].dir || strncmp(perf[i].name, "run.prof", 8)) continue;
+        snprintf(from, sizeof from, "%s/../../logs/perf/%s", p->mod_dir, perf[i].name);
+        snprintf(copy[n].in_zip, sizeof copy[n].in_zip, "perf/%s", perf[i].name);
+        n += clean_copy(from, copy[n].path, sizeof copy[n].path, n, &files[n], copy[n].in_zip, INFINITY_REPORT_IF_ROOM);
     }
     char logs[700] = "";
     const int elsewhere = plat_getenv("MKWMP_REPORT_DIR", logs, sizeof logs) && logs[0];   // the tests
     if (!elsewhere) snprintf(logs, sizeof logs, "%s/../../logs", p->mod_dir);
     const char *secrets[1] = {p->pin};
     InfinityReportConfig c = {
-        .size = sizeof c, .file_count = FILES, .files = files, .id = "mkwmp", .name = "MKWRecompMP", .version = p->version,
-        .issues = "https://github.com/InfinityMP/MKWRecompMP/issues/new?template=bug_report.yml&labels=bug",
+        .size = sizeof c, .file_count = (uint32_t)n, .files = files, .id = "mkwmp", .name = "MKWRecompMP", .version = p->version,
+        .issues = "https://github.com/anarqz/MKWRecompMP/issues/new?template=bug_report.yml&labels=bug",
         .facts = p->facts, .secrets = secrets, .secret_count = p->pin[0] != 0, .folder = logs, .to_folder = (uint32_t)elsewhere,
     };
     static InfinityReport out;
     memset(&out, 0, sizeof out);
     out.size = sizeof out;
     const int made = infinity_report_make(&c, &out);
+    for (int i = 0; i < n; i++) plat_remove(copy[i].path);
     if (made)
         mkwmp_log("support: bug report saved (%u files, %llu bytes%s)", (unsigned)out.files, (unsigned long long)out.bytes,
                   out.left_out ? ", some left out to stay under 25 MB" : "");
@@ -168,11 +193,13 @@ static void job_report(void *arg) {
         report_failed("out of memory");
         return;
     }
-    char v[8] = "", where[300], host[300];
+    char v[8] = "", where[300], server[300], host[600], text[300];
     OnlineSnapshot s;
     online_core_snapshot(&s);
-    mkwmp_account_where(&s, where, sizeof where);
-    mkwmp_server_host(s.server, host, sizeof host);
+    mkwmp_account_where(&s, text, sizeof text);
+    mkwmp_clean(text, where, sizeof where);   // a community server may be a player's own computer
+    mkwmp_server_host(s.server, server, sizeof server);
+    mkwmp_clean(server, host, sizeof host);
     online_core_setting_get("pin", p->pin, sizeof p->pin);
     online_core_setting_get(MKWMP_DEBUG_SETTING, v, sizeof v);
     snprintf(p->mod_dir, sizeof p->mod_dir, "%s", mkwmp_ui_mod_dir());
