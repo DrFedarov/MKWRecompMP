@@ -9,7 +9,7 @@
 
 **Updating**
 
-- **This update is optional.** 2.0.21 still plays online, on the same servers and in the same races as this one. If you go back to it, your account is where it was.
+- **You need this update for the official server.** Its address changed on 2026-12-27, and 2.0.21 and earlier no longer reach it. They still play on community servers.
 - **Deleting your Infinity account** is now on Infinity's site, not in the mod.
 - **Reporting a player** with an Infinity account now goes through Infinity's Discord. Report Abuse takes you there.
 
