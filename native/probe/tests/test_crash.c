@@ -33,7 +33,7 @@
 #include "../src/breadcrumbs.h"
 #include "../src/crash.h"
 #include "../src/log.h"
-#include "../src/plat.h"
+#include "plat.h"
 
 __declspec(dllexport) int crashtest_install(const char *dir, int before_runtime) {
     plat_set_home(dir);

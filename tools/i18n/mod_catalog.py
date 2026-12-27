@@ -56,13 +56,9 @@ RUNTIME_CODE = {"pt-PT": "pt"}
 RUNTIME_LANGUAGES = ["en", "ja", "fr", "de", "it", "es", "nl", "pt", "pt-BR", "ru", "zh-Hans", "zh-Hant", "ko", "es-419",
                      "ca", "gl", "eu", "pl", "tr", "uk", "th", "vi", "id", "ar", "hi"]
 SCAN_DIRS = [os.path.join(PROBE, "src", "ui"), os.path.join(PROBE, "src", "online")]
-# the shared mod core's sources with texts (the submodule npln/), and the names build.py's PRODUCT gives them
-MODCORE = os.path.join(ROOT, "npln", "mod-core", "src", "online")
-MODCORE_FILES = ["bugreport.c", "update.c"]
-# the Infinity Account overlay (npln infinity/): every .c there; their texts come from NPLN's own catalog
-NPLN_I18N = os.path.join(ROOT, "npln", "mod-core", "i18n")
-INFINITY = os.path.join(ROOT, "npln", "mod-core", "src", "infinity")
-PRODUCT = {"NPLN_PRODUCT_ID": "mkwmp", "NPLN_PRODUCT_NAME": "MKWRecompMP", "REPO": "InfinityMP/MKWRecompMP"}
+# the Infinity SDK's account page (the submodule infinity-sdk/): its texts, the keys "infinity.*", in every language of ours
+# under the runtime's codes. src/<lang>.json wins on a clash.
+SDK_TEXTS = os.path.join(ROOT, "infinity-sdk", "parts", "texts")
 
 # the runtime's limits for a catalog (mkw_ui.h)
 KEY = re.compile(r"^[A-Za-z0-9._\-:/]{1,63}$")
@@ -147,11 +143,11 @@ def c_unescape(body):
 
 
 LITERAL = r'"(?:[^"\\\n]|\\.)*"'
-NAMES = "|".join(["DOT", "STAR", *PRODUCT])
+NAMES = "DOT|STAR"
 RUN = r"(?:%s|%s)(?:\s*(?:%s|%s))*" % (LITERAL, NAMES, LITERAL, NAMES)
 # K("key", "text" ...) and TR("key", "text" ...): the text is a run of adjacent literals and DOT / STAR
-USE = re.compile(r'\b(K|TR|INF_TR)\(\s*"([^"\\\n]*)"\s*,\s*(%s)\s*\)' % RUN)
-ANY_USE = re.compile(r"(?<!#define )\b(?:K|TR|INF_TR)\(")
+USE = re.compile(r'\b(K|TR)\(\s*"([^"\\\n]*)"\s*,\s*(%s)\s*\)' % RUN)
+ANY_USE = re.compile(r"(?<!#define )\b(?:K|TR)\(")
 
 
 def run_text(run, macros):
@@ -168,14 +164,11 @@ def source_files():
         for name in sorted(os.listdir(d)):
             if name.endswith(".c"):
                 files.append(os.path.join(d, name))
-    files += [os.path.join(MODCORE, name) for name in MODCORE_FILES]
-    if os.path.isdir(INFINITY):
-        files += [os.path.join(INFINITY, n) for n in sorted(os.listdir(INFINITY)) if n.endswith(".c")]
     return files
 
 
 def read_macros():
-    macros = dict(PRODUCT)
+    macros = {}
     for d in SCAN_DIRS:
         for name in sorted(os.listdir(d)):
             if name.endswith((".c", ".h")):
@@ -217,7 +210,9 @@ def source_keys():
             problems.append("%s:%d: %s has two English texts: %r and %r" % (rel, line, key, keys[key], en))
         else:
             keys[key] = en
-    return keys, problems
+    shared = read_sdk("en")
+    problems += ["%s is a key of the sources and of the Infinity SDK's page" % k for k in shared if k in keys]
+    return {**keys, **shared}, problems
 
 
 # ---- the catalogs and the map ------------------------------------------------------------------------------------
@@ -235,13 +230,16 @@ def read_map():
     return read_json(MAP_FILE)
 
 
+def read_sdk(lang):
+    path = os.path.join(SDK_TEXTS, code_of(lang) + ".json")
+    if not os.path.exists(path):
+        sys.exit("%s is not there: git submodule update --init" % os.path.relpath(path, ROOT))
+    return read_json(path)
+
+
 def read_ours(lang):
-    """Ours: NPLN's shared catalog (npln/mod-core/i18n/<runtime code>.json, the Infinity overlay's texts) under
-    i18n/src/<lang>.json, which wins on a clash."""
-    out = {}
-    shared = os.path.join(NPLN_I18N, code_of(lang) + ".json")
-    if os.path.exists(shared):
-        out.update(read_json(shared))
+    """Ours: the SDK's texts of its page under i18n/src/<lang>.json, which wins on a clash."""
+    out = read_sdk(lang)
     path = os.path.join(OURS, lang + ".json")
     if os.path.exists(path):
         out.update(read_json(path))

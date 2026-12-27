@@ -11,7 +11,7 @@
 #include "../src/camcodec.h"
 #include "../src/camera.h"
 #include "../src/gameaddrs.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/rtapi.h"
 
 #include <stdarg.h>

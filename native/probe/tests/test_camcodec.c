@@ -12,7 +12,7 @@
 // `test_camcodec.exe read b.jpg out.rgba` decodes somebody else's baseline JPEG (up to 384x216) to 384x216 RGBA.
 #include "../src/camcodec.h"
 #include "../src/camera.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/rtapi.h"
 
 #include <math.h>

@@ -4,20 +4,21 @@
 //
 //   python native/probe/build_plugin.py --test-ui        (also part of --test on Linux)
 //
-//   - Status in the start screen: a play_on=nextendo left by 2.0.6 or older, no server, no gamertag, no consent, ready;
+//   - Status in the start screen: a play_on=nextendo left by 2.0.6 or older, the official server, nobody signed in, no
+//     consent, ready;
 //   - Status in the game, a snapshot per seat state: none, in line (the toast replaced in place as the line moves),
 //     seated (with and without a room), refused (the server's code in the page's words), not reachable, given back;
 //   - the hacks card, there and gone;
 //   - the entries that come later, and the registrations.
 // The seat itself is the game's (seatd.c): the page is told. Nothing here talks to a real server.
 #undef NDEBUG
-#include "../src/plat_http.h"
+#include "plat_http.h"
 #include "fake_ui.h"
 
 #include "../src/online/core.h"
 #include "../src/online/friendsvc.h"
 #include "../src/online/datadir.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/ui/page_online.h"
 #include "../src/ui/ui.h"
 
@@ -27,6 +28,8 @@
 
 static char g_text[16384];
 static char g_host[64];
+#define OFFICIAL "official.localhost:9"   // build_plugin.py TEST_SERVER
+#define SIGN_IN "Sign in to play online (Mods > MKWRecompMP > Options > Account)."
 
 #define EXPECT_TEXT(got, want)                                                                 \
     do {                                                                                       \
@@ -68,7 +71,8 @@ int main(int argc, char **argv) {
     friendsvc_set_pace(20, 100);
     char want[4096];
 
-    // ---- the start screen. A player who chose the retired Nextendo provider (2.0.6 or older): Infinity, no server yet
+    // ---- the start screen. A player who chose the retired Nextendo provider (2.0.6 or older): Infinity, on the official
+    // server until they take another
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
     fake_ui_setting("play_on", "nextendo");
     fake_ui_setting("nx_pid", "1800000001");
@@ -77,7 +81,7 @@ int main(int argc, char **argv) {
            fake_ui_has(MKW_UI_NAV_ITEM, "online/friends") && fake_ui_has(MKW_UI_NAV_ITEM, "online/lobby") &&
            !fake_ui_has(MKW_UI_NAV_ITEM, "online/races") && fake_ui_has(MKW_UI_NAV_ITEM, "online/voice"));
     ready();
-    expect_status("card on.network \"No server chosen\" \"You play offline. Choose a server in Mods > MKWRecompMP > Options > Account.\" icon=globe warn\n");
+    expect_status("card on.network \"" OFFICIAL "\" \"" SIGN_IN "\" icon=globe warn\n");
     // the one-time cleanup on the core's worker: the provider's settings go, play_on is Infinity's
     for (int i = 0; i < 5000 && !fake_ui_setting_is("play_on", "mkwmp"); i++) plat_sleep_ms(2);
     assert(fake_ui_setting_is("play_on", "mkwmp") && fake_ui_setting_is("nx_pid", ""));
@@ -95,15 +99,16 @@ int main(int argc, char **argv) {
     assert(fake_ui_build(MKW_UI_NAV_ITEM, "online/voice", 1, g_text, sizeof g_text) == 3 && strstr(g_text, "section \"Voice\"\n"));
     assert(fake_ui_close() == 1);
 
-    // ---- MKWMP servers in the start screen: no server, no gamertag, no consent, ready
+    // ---- in the start screen: an address that is none, nobody signed in, no consent, ready
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
     fake_ui_setting("play_on", "mkwmp");
+    fake_ui_setting("server", "no server");
     assert(mkwmp_ui_start(fake_ui_api(), "test"));
     ready();
     expect_status("card on.network \"No server chosen\" \"You play offline. Choose a server in Mods > MKWRecompMP > Options > Account.\" icon=globe warn\n");
     fake_ui_setting("server", server);
     online_core_reload();
-    snprintf(want, sizeof want, "card on.network \"%s\" \"No gamertag yet. Register one in Mods > MKWRecompMP > Options > Account.\" icon=globe warn\n", g_host);
+    snprintf(want, sizeof want, "card on.network \"%s\" \"" SIGN_IN "\" icon=globe warn\n", g_host);
     for (int i = 0; i < 5000 && (build(), !strstr(g_text, g_host)); i++) plat_sleep_ms(2);
     expect_status(want);
     fake_ui_setting("pin_name", "Luz");
@@ -124,7 +129,7 @@ int main(int argc, char **argv) {
     mkwmp_online_seat(NULL);
     assert(!strstr(g_text, "cannot change them while it runs"));
     assert(fake_ui_close() == 1);
-    printf("status (start screen): a Nextendo player moved to Infinity, no server, no gamertag, no consent, ready\n");
+    printf("status (start screen): a Nextendo player moved to Infinity, no server, nobody signed in, no consent, ready\n");
 
     // ---- the game: a snapshot per seat state
     fake_ui_reset(MKW_UI_HOST_GAME, NULL);
@@ -178,6 +183,12 @@ int main(int argc, char **argv) {
     mkwmp_online_seat(&(SeatdSeat){.state = SEATD_SEAT_REFUSED, .code = "HTTP_403", .message = "the server is closed for the night"});
     SEAT("card on.seat \"The server refused the seat\" \"the server is closed for the night\" icon=signal error\n");
     assert(fake_ui_count(MKW_UI_TOAST) == 1);   // every one of them was the one toast "seat"
+    // Infinity's answers: its own words, never a server's address
+    mkwmp_online_seat(&(SeatdSeat){.state = SEATD_SEAT_REFUSED, .code = "SIGNED_OUT"});
+    SEAT("card on.seat \"The server refused the seat\" \"" SIGN_IN "\" icon=signal error\n");
+    mkwmp_online_seat(&(SeatdSeat){.state = SEATD_SEAT_REFUSED, .code = "INFINITY_REFUSED"});
+    SEAT("card on.seat \"The server refused the seat\" \"Infinity doesn't let you play on this server.\" icon=signal error\n");
+    mkwmp_online_seat(&(SeatdSeat){.state = SEATD_SEAT_REFUSED, .code = "HTTP_403", .message = "the server is closed for the night"});
     // the hacks card under the seat's
     mkwmp_online_hacks("Same randomness every time is on: online play is off while mkw-recomp's hacks are on. Turn it off in Settings > Hacks, then start the game again.");
     SEAT("card on.seat \"The server refused the seat\" \"the server is closed for the night\" icon=signal error\n"

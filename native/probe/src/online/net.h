@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
+// Infinity in the mod: the player's account, friends, invitations and the list of servers, over the Infinity SDK
+// (infinity-sdk/include/infinity.h). Its library, infinity.dll or libinfinity.so in the mod's folder, is loaded when
+// the mod starts, in the start screen and in the game; without it only servers with accounts of their own work (own.h).
+//
+// Threads: one of its own hands out what Infinity tells. What waits on a server runs on the online core's worker.
+#ifndef MKWMP_ONLINE_NET_H
+#define MKWMP_ONLINE_NET_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "infinity.h"
+
+// Starts it, once: in the game with the mod itself, in the start screen with the mod's pages. log: NULL is the online
+// core's. 1 when the library is there and runs.
+int net_start(const char *mod_dir, const char *version, void (*log)(const char *line));
+void net_stop(void);                    // the game ends, or the start screen's pages close
+int net_missing(void);                  // 1: started, and the library is not there
+void *net_library(void);                // for infinity_load, in each source file that calls the library
+// The library's handle, which stays open until net_release. NULL: Infinity isn't there; then don't release.
+Infinity *net_hold(void);
+void net_release(void);
+
+// The player's gamertag when they are signed in and may play: 1. 0: they are not. name may be NULL.
+int net_player(char *name, size_t cap);
+int net_player_wait(char *name, size_t cap, int ms);   // the same, given a moment: the library reads the account after it opened
+int net_player_known(void);              // 0: the library has not read the account yet since it opened
+// Who plays: Infinity's account, unless the server in use keeps accounts of its own and the player has one there
+// (the settings identity and pin_name).
+int net_plays_with_infinity(const char *identity, const char *own_name);
+// A pass that proves to this server who the player is, waited for at most ms or until *stop. INFINITY_OK, or an
+// INFINITY_E_* with why, in words for the player ("" when there are none).
+int net_pass(const char *server, char *out, size_t cap, int ms, const int32_t *stop, char *why, size_t why_cap);
+// The player has a seat there: friends see it and can follow. NULL: nowhere.
+void net_playing_on(const char *server);
+int net_is_playing(void);
+
+// ---- the servers of this game that Infinity lists
+typedef struct NetServer {
+    char name[64], region[20], address[256];
+    uint32_t players, max_players, official;
+    int ms;                             // how far: -1 not known
+} NetServer;
+enum { NET_SERVERS = 60 };
+void net_look(void);                    // a page shows the list: it is read again now and then
+int net_servers(NetServer *out, int cap, int *failed);   // the official ones first, then the nearest; -1: not read yet
+// The player wants to play there: the server is asked who it is, then taken. How it went is net_note's.
+void net_choose(const char *address);
+// The server in use says whose accounts it takes: the settings follow it (own.h). At each start.
+void net_follow(void);
+// 1: that server keeps accounts of its own, 0: it takes Infinity's, -1: it has not said yet.
+int net_server_own(const char *server);
+int net_choosing(void);
+
+// What the last question to a server came to, for the page that asked: 1 with a text. failed may be NULL.
+int net_note(char *text, size_t cap, int *failed);
+void net_note_set(const char *text, int failed);   // NULL: gone
+
+#endif

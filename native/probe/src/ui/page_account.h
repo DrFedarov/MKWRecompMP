@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
-// Options > Account: the Infinity Account page (npln mod-core/src/infinity/: inf.h, inf_page.h), the one place the
-// player picks a gamertag, links Discord and sees how they are connected. NPLN describes the page once with a neutral
-// builder (inf_ui.h); this file fills that builder from the runtime's (mkw_ui.h), so the page is the runtime's own, in
-// the start screen and in game alike.
+// Options > Account: the account at Infinity (the SDK's page, infinity-sdk/parts/include/infinity_page.h, drawn with the
+// runtime's builder, mkw_ui.h, in the start screen and in game alike), the servers to play on, and the account that a
+// server without Infinity keeps itself (online/own.h).
 #ifndef MKWMP_UI_PAGE_ACCOUNT_H
 #define MKWMP_UI_PAGE_ACCOUNT_H
 
 struct MkwPluginApi;
 
-// The entry options/account, and inf_start (the core runs by now). Both processes. While the player is not set up
+// The entry options/account (the core runs by now). Both processes. While the player is not set up
 // (account_text.h's mkwmp_account_ready) also the start screen's welcome step "online" and the WARN home card
-// "online-setup" at `home_order`, both opening "options" (on Account, whose shared page shows its own welcome then);
+// "online-setup" at `home_order`, both opening "options" (on Account);
 // the step is not required: the start screen opens it once per player profile and never holds Play. The core's
 // changes keep the two in step; in the game the runtime keeps them and shows neither.
 int mkwmp_account_register(int order, int home_order);

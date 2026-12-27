@@ -19,8 +19,9 @@ int mkwmp_page_community_register(void);
 void mkwmp_community_art_load(void);
 uint32_t mkwmp_community_art(uint32_t *logo, int32_t *bg_w, int32_t *bg_h);
 // DISCORD_REQUIRED: the page "discord-link" (why, the Infinity server's #my-account channel, Join and Not now) shows
-// by itself when the core says so (online_core_on_discord_required, registered by
-// mkwmp_page_community_register), at most every 5 minutes. Its texts: discord_link.h.
+// by itself, at most every 5 minutes. A server with accounts of its own can ask for it. Its texts: discord_link.h. Any
+// thread, returns at once.
+void mkwmp_discord_required(void);
 int mkwmp_discord_link_shown(void);   // the page was asked for at least once (tests)
 // Any page of the mod's shown by itself as "discord-link" is: a popup, else a drawer (over the runtime's menu, opened
 // for it, in the game). page_id must stay valid (a literal). Any thread, returns at once.

@@ -3,7 +3,7 @@
 // The current lobby: see lobby.h. A port of the launcher's CurrentLobby (Mkwmp.Core/Lobby.cs).
 #include "lobby.h"
 
-#include "../plat.h"
+#include "plat.h"
 
 #include <stdarg.h>
 #include <stdio.h>

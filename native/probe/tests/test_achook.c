@@ -24,7 +24,7 @@
 #include "../src/gameaddrs.h"
 #include "../src/guesthook.h"
 #include "../src/log.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/roster.h"
 #include "../src/rosterhook.h"
 

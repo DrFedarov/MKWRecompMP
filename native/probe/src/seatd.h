@@ -13,9 +13,9 @@
 
 typedef struct {
     char server[256];   // the seat server's base URL (seatapi_base)
-    char accounts[300]; // where the account is (seatapi_accounts_base): the server, or the Identity Provider it names
+    int infinity;       // the player's Infinity account (online/net.h), which gives a pass for each join; 0: one of the server's own
     char name[17];      // the registered name the player plays as
-    char pin[MKWMP_PIN_MAX];   // a PIN or a device key (mkwmp_pin.h), passed on as it is
+    char pin[MKWMP_PIN_MAX];   // of the server's own account: a PIN or a device key (mkwmp_pin.h), passed on as it is
     int voice;          // voice chat on
     // The mod's settings (MkwPluginApi.setting_get / setting_set): the players muted in game are kept there, across
     // games (keys mutes.1..mutes.3, account ids). NULL: kept for this game only.
@@ -51,9 +51,6 @@ typedef struct {
 // sink is called on the thread that asked (the game's, the keepalive's) with seatd's lock held: it must return at
 // once and call nothing of seatd. NULL: nobody is told. Native mode: the Online tab's status and the queue's toast.
 void seatd_on_seat(void (*sink)(const SeatdSeat *seat));
-// Native mode: asked before every new join (not a heartbeat) with the seat server's address; non-zero refuses the seat
-// with why (online/update.h update_online_gate: a mod too old for this server to play online). NULL: nothing is asked.
-void seatd_on_join(int (*gate)(const char *server, char *why, size_t cap));
 // launcher.c's direct handler: the same contract as its HTTP answers (status, body in buf).
 int seatd_request(const char *method, const char *path, const char *json, char *buf, size_t cap, const char **body);
 // The device list the voice engine last reported

@@ -6,8 +6,10 @@
 // (Launcher.Profile.cs), in both hosts: the start screen holds a presence while it is open and ends it when it closes,
 // the game's process signs in again.
 //
-// Who: the account in the mod's settings (server, pin_name, pin, consent18), read by the service's own thread. Nothing
-// is asked of any server while there is no account or no consent.
+// Who: the player's Infinity account (net.h), whose list, requests and invitations the Infinity SDK keeps current: it is
+// copied from there. Or, on a server with accounts of its own, the account in the mod's settings (server, pin_name, pin,
+// consent18), read by the service's own thread: what follows is about that one. Nothing is asked of any server while
+// there is no account or no consent.
 //
 // Threads: one thread of its own beside the online core's worker, because it waits on the server for up to 25 s at a
 // time; an action runs on the core's worker, one at a time. Stopped and joined by the core's stop
@@ -19,7 +21,7 @@
 #ifndef MKWMP_ONLINE_FRIENDSVC_H
 #define MKWMP_ONLINE_FRIENDSVC_H
 
-#include "../seatapi.h"
+#include "seatapi.h"
 #include "friendwatch.h"
 
 #include <stddef.h>
@@ -42,6 +44,7 @@ typedef enum FriendsNote {
     FRIENDS_REQUEST_DECLINED,
     FRIENDS_REQUEST_CANCELLED,
     FRIENDS_REMOVED,
+    FRIENDS_INVITED,            // Infinity: the invitation is sent
 
     FRIENDS_E_FIRST = 32,
     FRIENDS_E_UNREACHABLE = FRIENDS_E_FIRST,   // no answer, a server in trouble, or no sign-in yet
@@ -59,14 +62,20 @@ typedef enum FriendsNote {
     FRIENDS_E_BANNED,
     FRIENDS_E_DISCORD_REQUIRED, // DISCORD_REQUIRED: the gamertag is not tied to a Discord account yet (sign-in)
     FRIENDS_E_REFUSED,         // another refusal: note_detail has the server's own words
+    FRIENDS_E_TOLD,            // Infinity said why, in words for the player: note_detail
 } FriendsNote;
 static inline int friends_note_failed(int note) { return note >= FRIENDS_E_FIRST; }
 
-enum { FRIENDS_ADD = 1, FRIENDS_ACCEPT, FRIENDS_DECLINE, FRIENDS_CANCEL, FRIENDS_REMOVE };
+enum { FRIENDS_ADD = 1, FRIENDS_ACCEPT, FRIENDS_DECLINE, FRIENDS_CANCEL, FRIENDS_REMOVE, FRIENDS_INVITE /* Infinity: to the server this player is on */ };
 
 // The note an answer means. action: FRIENDS_* (0: the sign-in or the list). accepted: FRIENDS_ADD's answer said the
 // other one had asked first, so the two are friends now. Pure.
 FriendsNote friendsvc_note_of(int action, const SeatApiResult *r, int accepted);
+
+enum { FRIENDSVC_INVITES_MAX = 8 };
+typedef struct FriendsvcInvite {
+    char id[64], from[32], text[128];       // text: the server's name
+} FriendsvcInvite;
 
 typedef struct FriendsvcView {
     uint32_t rev;           // counts the changes
@@ -80,6 +89,10 @@ typedef struct FriendsvcView {
     int online;             // friends online or playing
     char name[SEATAPI_NAME_MAX + 1];        // the account the list is of ("" when none)
     SeatApiFriends list;    // as the server orders it: playing, online, offline, by name in each
+    int infinity;           // the list is Infinity's: join and the invitations are its alone
+    char join[SEATAPI_FRIENDS_MAX][64];     // by list.friends: what friendsvc_join takes to follow them; "" when it can't
+    int ninvites;
+    FriendsvcInvite invites[FRIENDSVC_INVITES_MAX];
 } FriendsvcView;
 
 void friendsvc_view(FriendsvcView *out);                // any thread; waits for nothing but a copy (some 21 KB: keep it off small stacks)
@@ -91,16 +104,19 @@ int friendsvc_my_avatar(char *out, size_t cap);   // 1 once the list came       
 // What the player asks for: 1 queued on the core's worker; 0 when another action runs or the core does not. How it
 // ended is the view's note.
 int friendsvc_act(int action, const char *name);
+// To where that friend plays, or where the invitation is for (FriendsvcView.join, FriendsvcInvite.id): 1 on its way.
+int friendsvc_join(const char *id);
+void friendsvc_invite_dismiss(const char *id);
 // The page says something of its own in the message line's place, or the player moved on: the note goes.
 void friendsvc_note_clear(void);
 // The account in the settings may have changed (a page opened, the player signed in or out): looked at now, and a
 // presence of an account that is no longer the one in use is ended. Returns at once.
 void friendsvc_wake(void);
-// The player has a seat on the server in use (1) or not any more (0): an Identity Provider is told what is played and
-// where, which is how friends see "playing" (a server with its own accounts knows by itself). Returns at once.
-void friendsvc_playing(int on);
+// net.c: Infinity's list or its invitations changed; and how an action on it ended (INFINITY_EV_ASKED).
+void friendsvc_infinity_changed(void);
+void friendsvc_answered(const char *name, int error, const char *text);
 // The sign-in in use, for another caller of the same account's routes (online/report.c: one presence, not two): the
-// accounts address (seatapi.h: the server's, or its Identity Provider's, tagged) and the presence token. 1 with both filled; 0 while there is no sign-in.
+// server's address and the presence token. 1 with both filled; 0 while there is no sign-in, and with Infinity's account.
 int friendsvc_presence(char *base, size_t base_cap, char *token, size_t token_cap);
 // The server answered 401 to that token: forgotten when it is still the one in use, and the service signs in again.
 void friendsvc_presence_lapsed(const char *token);

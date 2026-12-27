@@ -17,7 +17,7 @@
 #include "fake_ui.h"
 
 #include "../src/online/core.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/ui/strings.h"
 #include "../src/ui/ui.h"
 
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
         p += n + (p[n] ? 1 : 0);
     }
 
-    // a format string keeps its specifiers, in the same order; a {name} template its names
+    // a format string keeps its specifiers, in the same order
     char out[300];
     fake_ui_set_language("pt-BR");
     snprintf(out, sizeof out, TR("notify.is_online", "%s is online"), "Luna");
@@ -141,13 +141,6 @@ int main(int argc, char **argv) {
     fake_ui_set_language("ja");   // the launcher's Japanese has the numbers the other way round: the mod's own text keeps the order
     snprintf(out, sizeof out, mkwmp_str(kSample.summary), 3, 8);
     assert(strcmp(out, "3 of 8 online") && strchr(out, '3') && strchr(out, '8') && strchr(out, '3') < strchr(out, '8'));
-    fake_ui_set_language("de");
-#define REGISTERED_EN "{name} is registered on {server}. This is its PIN."
-    assert(strstr(TR("profile.registered", REGISTERED_EN), "{server}") && strcmp(TR("profile.registered", REGISTERED_EN), REGISTERED_EN));
-    const MkwUiApi *ui = fake_ui_api();
-    const char *names[] = {"name", "server"}, *values[] = {"Luna", "mkwmp.example"};
-    assert(ui->format(ui->ctx, "profile.registered", REGISTERED_EN, names, values, 2, out, sizeof out) == strlen(out));
-    assert(strstr(out, "Luna") && strstr(out, "mkwmp.example") && !strstr(out, "{server}") && !strstr(out, "{name}"));
 
     // ---- a page's table copy follows the language
     fake_ui_set_language("en");

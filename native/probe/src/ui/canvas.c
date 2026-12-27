@@ -3,7 +3,7 @@
 #include "canvas.h"
 
 #include "../online/core.h"
-#include "../plat.h"
+#include "plat.h"
 
 #include <string.h>
 

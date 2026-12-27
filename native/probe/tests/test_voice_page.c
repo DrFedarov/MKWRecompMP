@@ -26,7 +26,7 @@
 #include "../src/camlib.h"
 #include "../src/online/core.h"
 #include "../src/online/voicedev.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/ui/page_voice.h"
 #include "../src/ui/ui.h"
 
@@ -510,6 +510,7 @@ int main(int argc, char **argv) {
     snprintf(bia_line, sizeof bia_line, "list_item vp.%llu \"Player\" \"Talking\" icon=avatar [Mute]\n", (unsigned long long)bia);
     assert(has("section \"Voice\"\ncard voice.state \"In a friend room\" \"Voice is on: everyone in the room hears everyone.\" icon=mic ok\n"
                "list_begin voice.peers \"Nobody else is in the room yet.\"\n"));
+    if (!has(luz_line) || !has(bia_line)) fprintf(stderr, "%s\nwanted\n%s%s", g_text, luz_line, bia_line);
     assert(has(luz_line) && has(bia_line));   // yourself has no action: you are not muted from here
     if (!has("list_item vp.4242 \"Caio\" \"Muted\" icon=avatar [Unmute]\nlist_end\n")) fprintf(stderr, "%s\n", g_text);
     assert(has("list_item vp.4242 \"Caio\" \"Muted\" icon=avatar [Unmute]\nlist_end\n"));

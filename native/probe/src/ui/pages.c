@@ -12,10 +12,6 @@
 // request, no file, no wait.
 #include "ui.h"
 
-#include "../online/account.h"
-#include "../online/core.h"
-#include "../online/providers.h"
-#include "../online/servers.h"
 #include "page_account.h"
 #include "page_about.h"
 #include "page_anticheat.h"
@@ -57,21 +53,6 @@ static const char kOnlineTitle[] = K("pages.online", "Online");
 
 static void *user_of(const Coming *c) { return (void *)(uintptr_t)c; }
 
-// The providers of online play (online/providers.h): Infinity's community servers alone since 2.0.7. The choice is
-// shown only while there is more than one, so a provider added to this list brings its row back.
-static const OnlineProvider kProviders[] = {{.id = "mkwmp", .name = "Infinity"}};
-
-// The server list's setup (online/servers.c): its files in <mod folder>/data, the default directory, the providers.
-// Its page is Options > Account's Advanced part (npln infinity/inf_page.c).
-static void servers_setup(void) {
-    const char *mod = mkwmp_ui_mod_dir();
-    char dir[460] = "";
-    if (mod[0]) snprintf(dir, sizeof dir, "%s/data", mod);
-    servers_set_dir(dir);
-    servers_set_default_beholder("https://beholder.infinitymp.dev");
-    providers_set(kProviders, (int)(sizeof kProviders / sizeof kProviders[0]));
-}
-
 int mkwmp_ui_pages_register(void) {
     // Mods > MKWMP > Options
     if (!ui_page((MkwUiPage){.layout = MKW_UI_LAYOUT_SIDEBAR_CONTENT, .id = "options", .title = "MKWRecompMP",
@@ -83,13 +64,8 @@ int mkwmp_ui_pages_register(void) {
         ui_nav((MkwUiNavItem){.page = "options", .id = kOptions[i].id, UI_LABEL(kOptions[i].label),
                               .icon = ui_icon(kOptions[i].icon), .order = order += 10, .build = build_coming,
                               .user = user_of(&kOptions[i])});
-    // the account's two seams with the server list: the PIN follows the server the player picks there, and the list
-    // knows the servers the player has a profile on (the core runs by now: ui.c starts it before the pages)
-    servers_on_selected = account_server_selected;
-    account_sync();
-    mkwmp_account_register(5, -10);    // options/account: NPLN's shared Account page (npln infinity/inf_page.c), with
-                                       // the first-run welcome; the welcome step and the WARN home card open it
-    servers_setup();                   // the server list's files, default directory and providers (no page of its own)
+    mkwmp_account_register(5, -10);    // options/account: who plays, and the server; the welcome step and the WARN
+                                       // home card open it
     mkwmp_page_anticheat_register(55); // options/anticheat: the real-time cheat checks' switch
     mkwmp_page_whatsnew_register(65);  // options/whatsnew: the changelog, a card per release, and "whatsnew-notes"
     mkwmp_page_support_register(67);   // options/support: Found a Bug?, Debug Mode, Performance log

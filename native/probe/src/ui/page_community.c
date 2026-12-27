@@ -9,7 +9,7 @@
 #include "stb_image.h"
 
 #include "../online/core.h"
-#include "../plat.h"
+#include "plat.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -393,12 +393,12 @@ static void show_page(const char *page_id) {
     }
 }
 
-// DISCORD_REQUIRED (online_core_on_discord_required): any thread, returns at once. The account's pages, the friends
-// service (every minute while refused) and the seat all say it: the page shows at most once every LINK_EVERY_MS.
+// DISCORD_REQUIRED: any thread, returns at once. The friends service (every minute while refused) and the seat both say
+// it: the page shows at most once every LINK_EVERY_MS.
 enum { LINK_EVERY_MS = 5 * 60 * 1000 };
 static uint64_t g_link_at;
 static int32_t g_link_shown;
-static void discord_required(void) {
+void mkwmp_discord_required(void) {
     uint64_t now = plat_ms(), at = __atomic_load_n(&g_link_at, __ATOMIC_SEQ_CST);
     if (plat_load(&g_link_shown) && now - at < LINK_EVERY_MS) return;
     if (!__atomic_compare_exchange_n(&g_link_at, &at, now, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return;
@@ -417,7 +417,6 @@ int mkwmp_page_community_register(void) {
     for (int i = 0; i < SPOTS; i++) plat_store(&g_spots[i].hidden, 1);
     register_entries(plat_load(&g_logo));
     start_watcher();
-    online_core_on_discord_required(discord_required);
     load_pictures();   // the logo is the sidebar entry's icon: read once, on the worker
     return 1;
 }

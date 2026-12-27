@@ -3,17 +3,16 @@
 // The page "online" (the overlay's tab): see page_online.h. A build copies the core's snapshot, the other network's
 // view and this file's own seat state, and formats text. Nothing is asked of a server here.
 #include "page_online.h"
-#include "../online/friendsvc.h"
 
 #include "ui.h"
 
-#include "../online/account.h"
 #include "../online/core.h"
+#include "../online/own.h"
 #include "account_text.h"   // mkwmp_account_ready
 #include "discord_link.h"
 #include "page_about.h"       // UPDATE_REQUIRED: the page "update-required"
 #include "page_community.h"
-#include "../plat.h"
+#include "plat.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -25,6 +24,7 @@ static const struct {
         *seated_room, *queued, *queued_text, *refused, *unavailable, *unavailable_text, *hacks, *toast_queue, *toast_queue_text,
         *toast_seated, *toast_seated_text, *toast_offline, *in_game;
     const char *refusal[6];   // DISCORD_REQUIRED: mkwmp_discord_link_text (page_community.c)
+    const char *signed_out, *infinity_no;
     const char *coming;
     const char *lobby, *lobby_text, *voice, *voice_text;
 } kOnlineEn = {
@@ -60,6 +60,8 @@ static const struct {
                 K("online.refusal.3", "Your gamertag expired and someone else registered it. Pick another in Mods > MKWRecompMP > Options > Account."),
                 K("online.refusal.4", "Accept the server's privacy policy first (Mods > MKWRecompMP > Options > Account)."),
                 K("online.refusal.5", "This server does not let this gamertag or this connection in (banned).")},
+    .signed_out = K("online.signed_out", "Sign in to play online (Mods > MKWRecompMP > Options > Account)."),
+    .infinity_no = K("online.infinity_no", "Infinity doesn't let you play on this server."),
     .coming = K("online.coming", "Not here yet: it comes with a later version of the mod."),
     .lobby = K("online.lobby", "Current Lobby"),
     .lobby_text = K("online.lobby_text", "The players in your room, while you are in one."),
@@ -83,7 +85,19 @@ static const char *refusal_text(const SeatdSeat *s) {
     for (int i = 0; i < 6; i++)
         if (!strcmp(s->code, kCodes[i])) return kOnline.refusal[i];
     if (!strcmp(s->code, "DISCORD_REQUIRED")) return mkwmp_discord_link_text();
+    if (!strcmp(s->code, "SIGNED_OUT")) return kOnline.signed_out;
+    if (!strcmp(s->code, "ACCOUNT_CHANGED")) return mkwmp_setup_locked_text();
+    if (!strcmp(s->code, "UPDATE_REQUIRED")) return mkwmp_about_need_text();
+    if (!strcmp(s->code, "INFINITY_REFUSED") && !s->message[0]) return kOnline.infinity_no;
     return s->message[0] ? s->message : s->code;
+}
+
+static void job_policy_changed(void *arg) {
+    (void)arg;
+    char server[256];
+    if (!online_core_server(server, sizeof server)) return;
+    own_policy_changed(server);
+    online_core_reload();
 }
 
 void mkwmp_online_seat(const SeatdSeat *seat) {
@@ -94,7 +108,6 @@ void mkwmp_online_seat(const SeatdSeat *seat) {
     S.seat = now, S.at = plat_ms();
     plat_unlock(&g_lock);
     int moved = was.state != now.state;
-    if (moved) friendsvc_playing(now.state == SEATD_SEAT_SEATED);
     char text[240];
     switch (now.state) {
     case SEATD_SEAT_QUEUED:   // one toast, replaced in place as the line moves
@@ -108,8 +121,8 @@ void mkwmp_online_seat(const SeatdSeat *seat) {
         break;
     case SEATD_SEAT_REFUSED:
         if (moved || strcmp(was.code, now.code)) ui_toast(MKW_UI_TONE_ERROR, "seat", kOnline.refused, refusal_text(&now));
-        if (!strcmp(now.code, "PRIVACY_REQUIRED")) account_consent_sync(1);   // the pages ask for it again
-        if (!strcmp(now.code, "DISCORD_REQUIRED")) online_core_discord_required();   // the page "discord-link"
+        if (!strcmp(now.code, "PRIVACY_REQUIRED")) online_core_post(job_policy_changed, NULL);   // the pages ask for it again
+        if (!strcmp(now.code, "DISCORD_REQUIRED")) mkwmp_discord_required();         // the page "discord-link"
         if (!strcmp(now.code, "UPDATE_REQUIRED")) mkwmp_about_update_required();     // the page "update-required"
         break;
     case SEATD_SEAT_UNAVAILABLE:
@@ -198,9 +211,9 @@ static void build_status(const MkwUiBuilder *b, void *user) {
         b->card(b, "on.network", kOnline.no_server, kOnline.no_server_text, &globe, MKW_UI_TONE_WARN);
     } else {
         char host[200];
-        account_server_host(s.server, host, sizeof host);
+        mkwmp_server_host(s.server, host, sizeof host);
         int account = s.name[0] && s.has_pin;
-        if (!account) snprintf(line, sizeof line, "%s", kOnline.no_account);
+        if (!account) snprintf(line, sizeof line, "%s", s.infinity ? kOnline.signed_out : kOnline.no_account);
         else if (!s.consent) snprintf(line, sizeof line, "%s", kOnline.no_consent);
         else snprintf(line, sizeof line, kOnline.gamertag, s.name);
         b->card(b, "on.network", host, line, &globe, account && s.consent ? MKW_UI_TONE_NORMAL : MKW_UI_TONE_WARN);

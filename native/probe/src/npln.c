@@ -1316,7 +1316,7 @@ static void ov_pia_sendto(Cpu *c) {
         // Real peers: send where Pia says; NAT probes go to the server host.
         if (is_probe) {
             sa.sin_addr = g_server.sin_addr;
-            sa.sin_port = htons(10025);
+            sa.sin_port = htons((uint16_t)natcheck_port());
         } else if (guest && arg_x(c, 5) >= 16 && guest[1] == 2 && (guest[2] || guest[3])) {
             memcpy(&sa.sin_port, guest + 2, sizeof sa.sin_port);
             memcpy(&sa.sin_addr, guest + 4, 4);
@@ -1334,7 +1334,7 @@ static void ov_pia_sendto(Cpu *c) {
         memcpy(&sa.sin_port, guest + 2, sizeof sa.sin_port);
     } else if (len == 16 && !buf[0] && !buf[1] && !buf[2] &&
                (buf[3] == 0 || (buf[3] >= 101 && buf[3] <= 103))) {
-        sa.sin_port = htons(10025);
+        sa.sin_port = htons((uint16_t)natcheck_port());
     }
     if (!sa.sin_port) {
         static volatile int32_t rejected;

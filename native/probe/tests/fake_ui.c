@@ -1,7 +1,7 @@
 // The fake "ui" extension: see fake_ui.h.
 #include "fake_ui.h"
 
-#include "../src/plat.h"
+#include "plat.h"
 
 #include <stdarg.h>
 #include <stdio.h>

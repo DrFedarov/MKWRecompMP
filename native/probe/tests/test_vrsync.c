@@ -17,7 +17,7 @@
 #include "../src/gameaddrs.h"
 #include "../src/guesthook.h"
 #include "../src/log.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/vrsync.h"
 
 RtApi g_rt;

@@ -10,7 +10,7 @@ The host builds the mod into its executable from this folder (`tools/build/build
 script writes from build_plugin.py's lists, so a new source of the plugin is picked up here too:
 
   - the plugin's sources (core, PLUGIN_ONLY, the backend), compiled with MKWMP_BUILTIN=1: the runtime's settings
-    are MKWMP_* there (hacks.c, overlay.c) and the mod updates with the title, not by itself (online/update.c);
+    are MKWMP_* there (hacks.c, overlay.c) and the mod updates with the title, not by itself (online/sdk_none.c);
   - no in-game overlay of the mod's own (its C++ and its #embed fonts: ingame_none.c answers "no overlay"), no Wine
     controller fix, no camera or voice library (plat_dl_open answers NULL on the console);
   - the platform: plat_net_posix.c for sockets, and for the PS5 plat_ps5.c (no /proc, no dlopen), plat_secret_ps5.c
@@ -40,9 +40,8 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
-from build import INCLUDES, PRODUCT, source  # noqa: E402
-from build_plugin import BACKEND, PLUGIN_ONLY, core  # noqa: E402
-from modcore import product_defines  # noqa: E402
+from build import DEFINES, INCLUDES, source  # noqa: E402
+from build_plugin import BACKEND, PLUGIN_ONLY, SDK_PARTS, core  # noqa: E402
 
 SRC = HERE / "src"
 OUT = HERE / "build" / "builtin"
@@ -55,11 +54,13 @@ CACERT = ("2026-11-05", "https://curl.se/ca/cacert-2026-11-05.pem",
 
 # PLUGIN_ONLY files the console build leaves out, and why (winepad.c stays, a no-op outside Wine)
 NOT_BUILT_IN = {
-    # Options > Support's bug report (a zip on the Desktop, opened in its folder): a PC's; page_support.c and
-    # backend_plugin.c leave it out under MKWMP_BUILTIN, and the console has no plat_files_*.c
-    "online/bugreport.c": "the bug report is a PC's",
+    # The mod updates with the title; the bug report (a zip on the Desktop) is a PC's, and page_support.c leaves it out
+    # under MKWMP_BUILTIN; Infinity's page needs its library, which the console doesn't load (online/net.c says so):
+    # online/sdk_none.c answers for them
+    **{s: "the Infinity SDK's parts are a PC's" for s in SDK_PARTS},
+    "online/perflog.c": "the performance log is a PC's",
 }
-COMMON = ["plat_net_posix.c", "ingame_none.c"]
+COMMON = ["plat_net_posix.c", "ingame_none.c", "online/sdk_none.c"]
 PS5 = ["plat_ps5.c", "plat_secret_ps5.c", "plat_http_ps5.c", "http_parse.c", "plat_tls_mbedtls.c"]
 LINUX = ["plat_posix.c", "plat_http_posix.c", "plat_tls_posix.c", "plat_secret_posix.c"]
 
@@ -120,7 +121,7 @@ def sources():
 
 
 def rel(p):
-    """p from this folder: the shared mod core's files are under ../../npln/mod-core/src."""
+    """p from this folder: the seat client's files are under ../../npln/mod-core/src, the SDK's under ../../infinity-sdk."""
     return pathlib.Path(os.path.relpath(p, HERE)).as_posix()
 
 
@@ -136,7 +137,7 @@ def manifest(version, mbedtls):
         "sources": common,
         "include": ["src", "src/online"] + [rel(i) for i in INCLUDES],
         "defines": ["MKWMP_BUILTIN=1", "NPLN_BUILTIN=1", f'MKWMP_VERSION="{version}"']
-                   + [d.removeprefix("-D") for d in product_defines(**PRODUCT)],
+                   + [d.removeprefix("-D") for d in DEFINES],
         "cflags": ["-Wno-unused-parameter"],
         "targets": {
             "ps5": {

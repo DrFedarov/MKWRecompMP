@@ -1,15 +1,16 @@
 # Keeps the probe's platform-neutral core and the voice library portable (docs/PLUGIN-API-READINESS.md): both must
 # build for Linux with no Windows dependency, the Windows winmm.dll / mkwmp-voice.dll must still build, and so must the
-# plugin for mkw-recomp's plugin API v1 (mkwmp.so / mkwmp.dll, tested against a fake API). The voice job also lays the
-# mod out (mods/mkwmp/: the plugin and the voice libraries) as a test artifact. Nothing is released.
+# plugin for mkw-recomp's plugin API v1 (mkwmp.so / mkwmp.dll, tested against a fake API). The mod job, on Windows (whose
+# linker Infinity's library needs), has made-up players meet on this repository's server and lays the mod out
+# (mods/mkwmp/) as a test artifact. Nothing is released.
 name: probe-linux
 
 on:
   push:
     branches: [main, probe-plat, voice-linux, probe-plugin, plugin-v1, plugin-seat, plugin-camera]
-    paths: ["native/probe/**", "native/voice/**", "native/camera/**", "npln", ".github/workflows/probe-linux.yml"]
+    paths: ["native/probe/**", "native/voice/**", "native/camera/**", "npln", "infinity-sdk", "rust/**", ".github/workflows/probe-linux.yml"]
   pull_request:
-    paths: ["native/probe/**", "native/voice/**", "native/camera/**", "npln", ".github/workflows/probe-linux.yml"]
+    paths: ["native/probe/**", "native/voice/**", "native/camera/**", "npln", "infinity-sdk", "rust/**", ".github/workflows/probe-linux.yml"]
   workflow_dispatch:
 
 permissions:
@@ -82,13 +83,50 @@ jobs:
         run: python3 -I native/voice/build.py --target linux --test
       - name: Windows voice library (mkwmp-voice.dll)
         run: python3 -I native/voice/build.py
-      # The mod as mkw-recomp loads it (<game>/mods/mkwmp/), with both systems' libraries: a test artifact, not a release
-      - name: Camera library (mkwmp-camera.dll, libmkwmp-camera.so)
+
+  mod:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Zig 0.15.2
+        shell: pwsh
+        env:
+          ZIG: zig-x86_64-windows-0.15.2
+          ZIG_SHA256: 3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c
         run: |
-          python3 -I native/camera/build.py --target linux
-          python3 -I native/camera/build.py --target windows
-      - name: Plugin builds and the mod folder (mods/mkwmp/)
-        run: python3 -I native/probe/build_plugin.py --test --package --version "ci-${GITHUB_SHA::7}"
+          $zip = "$env:RUNNER_TEMP\$env:ZIG.zip"
+          curl.exe -fsSL --retry 3 -o $zip "https://ziglang.org/download/0.15.2/$env:ZIG.zip"
+          if ($LASTEXITCODE) { throw "zig: download" }
+          if ((Get-FileHash $zip).Hash -ne $env:ZIG_SHA256) { throw "zig: not the published SHA-256" }
+          Expand-Archive $zip $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\$env:ZIG" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Restore Rust's downloads and builds
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-zigbuild.exe
+            rust/target
+          key: mod-cargo-${{ hashFiles('infinity-sdk/Cargo.lock', 'rust/Cargo.lock') }}
+      - name: Rust, for the Linux library too
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-msvc x86_64-unknown-linux-gnu
+          if ($LASTEXITCODE) { throw "rustup" }
+          if (-not (Test-Path "$HOME/.cargo/bin/cargo-zigbuild.exe")) { cargo install cargo-zigbuild --version 0.24.1 --locked }
+          if ($LASTEXITCODE) { throw "cargo-zigbuild" }
+      - name: The mod's pages, and players on this server with Infinity's library
+        run: python -X utf8 native/probe/build_plugin.py --test-ui --test-online
+      - name: Voice sources (pinned SHA-256)
+        run: python -I native/voice/fetch.py
+      # The mod as mkw-recomp loads it (<game>/mods/mkwmp/), as a release builds it: a test artifact, not a release
+      - name: The mod's package
+        shell: pwsh
+        run: tools/release/windows.ps1 -Zig (Get-Command zig).Source -Out "$env:RUNNER_TEMP\mod" -NoUpload
       - uses: actions/upload-artifact@v7
         with:
           name: mkwmp-mod

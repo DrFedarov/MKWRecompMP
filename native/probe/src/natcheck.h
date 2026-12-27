@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
 // What the game's NAT check got (issue #46). As it joins a session, Pia opens a few UDP sockets one after another and
-// sends 16-byte probes on each: a big-endian kind and twelve zero bytes. The server (rust/gateway/src/nat.rs, UDP 10025)
-// answers kinds 101-103 with the sender's public port and address; kind 0 gets no
+// sends 16-byte probes on each: a big-endian kind and twelve zero bytes. The server (rust/gateway/src/nat.rs, UDP 10025
+// unless its status names another port) answers kinds 101-103 with the sender's public port and address; kind 0 gets no
 // answer on an MKWMP server. Without answers the game gives up some 17 s later with 2318-0201.
 //
 // npln.c counts here from the game's threads: a short lock, no log, no I/O. ui/natwatch.c takes each finished check
@@ -15,7 +15,7 @@
 
 enum {
     NATCHECK_ERROR = 0x1933e,      // 2318-0201 as the matchmaking controller's event says it (detail 0x1/0x1933e)
-    NATCHECK_PORT = 10025,         // an MKWMP server's responder
+    NATCHECK_PORT = 10025,         // the responder of a server that names no port
     NATCHECK_QUIET_MS = 8000,      // no probe for this long: the check is over (its sockets start about 4 s apart)
     NATCHECK_LATE_MS = 30000,      // an error this long after the last probe still belongs to that check
     NATCHECK_SOCKETS = 8,          // sockets told apart in one check
@@ -37,6 +37,10 @@ typedef struct NatRun {
     uint8_t address_moved;         // two replies named different ones
     uint8_t failed;                // the game gave up with 2318-0201
 } NatRun;
+
+// ---- the server's responder (its status's natPort; seatd.c sets it with each server). 0, or no port: NATCHECK_PORT.
+void natcheck_set_port(int port);
+unsigned natcheck_port(void);        // any thread
 
 // ---- from the game's threads. A datagram that is no probe or reply is ignored.
 // b: the 16 bytes sent; local: the socket's port here; ok: the system took it.

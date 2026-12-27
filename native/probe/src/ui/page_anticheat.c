@@ -7,7 +7,7 @@
 #include "ui.h"
 
 #include "../online/core.h"
-#include "../plat.h"
+#include "plat.h"
 
 #include <stdio.h>
 #include <string.h>

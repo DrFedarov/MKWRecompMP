@@ -15,6 +15,14 @@ static NatRun g_last;   // the one that ended quietly, for an error that comes a
 static NatRun g_done;   // ended, not taken yet
 static int g_have_done;
 
+static int32_t g_port;  // 0: the server named none
+
+void natcheck_set_port(int port) { plat_store(&g_port, port > 0 && port <= 65535 ? port : 0); }
+unsigned natcheck_port(void) {
+    int32_t port = plat_load(&g_port);
+    return port ? (unsigned)port : NATCHECK_PORT;
+}
+
 static int kind_of(const uint8_t *b) {   // the index in sent / got; -1: no probe
     if (b[0] || b[1] || b[2]) return -1;
     return b[3] == 0 ? 0 : b[3] >= 101 && b[3] <= 103 ? b[3] - 100 : -1;

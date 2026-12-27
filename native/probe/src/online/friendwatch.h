@@ -8,7 +8,7 @@
 #ifndef MKWMP_ONLINE_FRIENDWATCH_H
 #define MKWMP_ONLINE_FRIENDWATCH_H
 
-#include "../seatapi.h"
+#include "seatapi.h"
 
 #include <stdint.h>
 

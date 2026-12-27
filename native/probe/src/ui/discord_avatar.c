@@ -4,7 +4,7 @@
 #include "discord_avatar.h"
 
 #include "../online/core.h"
-#include "../plat.h"
+#include "plat.h"
 #include "plat_http.h"
 #include "ui.h"
 

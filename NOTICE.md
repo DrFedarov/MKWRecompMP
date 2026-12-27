@@ -12,11 +12,20 @@ Every release zip ships this file and `LICENSE` next to the binaries, and the se
 
 Built on NobodyPlaysLonelyNow by anarqz, https://github.com/InfinityMP/NobodyPlaysLonelyNow
 
-The mod core (`npln/mod-core`, compiled into `mkwmp.dll` / `mkwmp.so` and the PS5 build) and the server (`npln/rust`,
-linked into the `server` binary) come from NobodyPlaysLonelyNow, a git submodule (`npln/`), under the GNU AGPL,
+The client of the seat server (`npln/mod-core`, compiled into `mkwmp.dll` / `mkwmp.so` and the PS5 build), parts of the
+mod's online core (`native/probe/src/online/`) and the server (`npln/rust`, linked into the `server` binary) come from
+NobodyPlaysLonelyNow, a git submodule (`npln/`), under the GNU AGPL,
 version 3 or later, with the additional terms in `npln/ADDITIONAL-TERMS.md`: the attribution line above, shown on the
 mod's About page (Options › About) with the license and where the source is, and the mod core's permission to link a
-game program (its section 3). The server prints the line at start and with `--version`.
+game program (its section 3). The server prints the line at start and with `--version`. The game's protocol in the server is
+npln-protocol (https://github.com/anarqz/npln-protocol), by the same author, under the GNU AGPL, version 3 or later.
+
+## Infinity SDK
+
+`infinity-sdk/` is the Infinity SDK (https://github.com/InfinityMP/infinity-sdk), a git submodule. Its parts
+(`infinity-sdk/parts`, MIT) are compiled into `mkwmp.dll` / `mkwmp.so` and are the mod's updater, and its library ships
+beside the mod (`infinity.dll`, `libinfinity.so`). The licenses of all that is in them are in the mod's folder, in
+`licenses/infinity-licenses.txt`.
 
 ## Code from ForzaInfinity
 

@@ -15,32 +15,38 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE / "src"
-# The shared mod core (the submodule npln/): the online core, servers, accounts, the updates, the seat API and the
-# platform layer. What is in src/ is MKWMP's own.
+# The seat server's client and the system layer under it (the submodule npln/), and the Infinity SDK's optional parts (the
+# submodule infinity-sdk/): the updates, the bug reports, the account page. What is in src/ is MKWMP's own.
+SDK = HERE.parents[1] / "infinity-sdk"
 MODCORE = HERE.parents[1] / "npln" / "mod-core"
-if not (MODCORE / "modcore.py").is_file():
-    sys.exit("npln/ is empty: git submodule update --init")
+if not (MODCORE / "modcore.py").is_file() or not (SDK / "parts" / "parts.py").is_file():
+    sys.exit("npln/ or infinity-sdk/ is empty: git submodule update --init")
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(MODCORE))
+sys.path[:0] = [str(MODCORE), str(SDK / "parts")]
+import parts  # noqa: E402
 from modcore import product_defines  # noqa: E402
 
-# src/updater/updater.c's kKeys has the same release key
-# game: the id at Beholder and the Identity Provider; id stays for the accounts, the folders and the release files
-PRODUCT = dict(id="mkwmp", game="mkwrecompmp", name="MKWRecompMP", repo="InfinityMP/MKWRecompMP", env="MKWMP", runtime="mkw-recomp",
-               runtime_key_prefix="MKW_",
+# The app on Infinity: public. Its secret is the server's (never in this repository, never in the mod).
+APP_ID = "app_mkwmp_07d6474bae26a23ffdd686ee"
+# game: what a seat server's friends and presence call this game; id stays for the accounts, the folders and the release
+# files
+PRODUCT = dict(id="mkwmp", game="mkwrecompmp",
                default_server="https://mkwrecompmp.infinitymp.dev",   # the official server, on infinitymp.dev since 2.0.16
                # its old addresses, the oldest first (whose key its kept profiles stay under): the name that no longer
                # resolves, the plain address of 2026-12-06, and its anarqz.dev name (both still answer)
-               retired_server="https://mkw.anarqz.dev,http://216.238.102.237:7000,https://mkwrecompmp.anarqz.dev",
-               release_key="release1:Zuvb-AuF9DcXEzXRSu49EFrb2ilCQnJl1e4ApQJI9Dw")
-INCLUDES = [MODCORE / "src", MODCORE / "src" / "online", MODCORE / "src" / "updater"]   # after a file's own folder
-CORE_FLAGS = [f"-I{i}" for i in INCLUDES] + product_defines(**PRODUCT)
+               retired_server="https://mkw.anarqz.dev,http://216.238.102.237:7000,https://mkwrecompmp.anarqz.dev")
+# the names the SDK's parts and the updater take; the release's key is the one SHA256SUMS is signed with (tools/release)
+NAMES = parts.defines(id="mkwmp", name="MKWRecompMP", repo="InfinityMP/MKWRecompMP", env="MKWMP",
+                      release_key="release1:Zuvb-AuF9DcXEzXRSu49EFrb2ilCQnJl1e4ApQJI9Dw")
+INCLUDES = [MODCORE / "src", SDK / "include", SDK / "parts" / "include", SDK / "parts" / "updater"]   # after a file's own folder
+DEFINES = product_defines(**PRODUCT) + NAMES + [f'-DMKWMP_APP_ID="{APP_ID}"']
+CORE_FLAGS = [f"-I{i}" for i in INCLUDES] + DEFINES
 
 
 def source(name):
-    """A source of the mod by its name under src/: MKWMP's own, else the mod core's."""
-    own = SRC / name
-    return str(own if own.is_file() else MODCORE / "src" / name)
+    """A source of the mod by its name under src/: MKWMP's own, else the seat client's, else one of the SDK's parts by its
+    name there (src/update.c, updater/upd_crypto.c)."""
+    return str(next((d / name for d in (SRC, MODCORE / "src") if (d / name).is_file()), SDK / "parts" / name))
 
 
 BUILD = HERE / "build"

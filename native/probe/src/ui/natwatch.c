@@ -7,7 +7,7 @@
 
 #include "../log.h"
 #include "../natcheck.h"
-#include "../plat.h"
+#include "plat.h"
 
 #include <stdio.h>
 
@@ -36,7 +36,7 @@ static void watch(void *arg) {
         mkwmp_log("nat check: %s", line);
         if (!g_toasts || told || !natcheck_unanswered(&r)) continue;
         char text[300];
-        snprintf(text, sizeof text, kNat.text, NATCHECK_PORT);
+        snprintf(text, sizeof text, kNat.text, (int)natcheck_port());
         told = ui_toast(MKW_UI_TONE_WARN, "natcheck", kNat.title, text);   // not shown now: at the next failure
         mkwmp_log("nat check: %s", told ? "toast shown" : "no toast now: in this log only");
     }

@@ -2,14 +2,14 @@
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
 // Current Lobby and the page of one player, and the hooks' way into the mod's own lobby: see page_lobby.h. A build
 // copies the lobby (only when it changed) and formats text: no request, no file, no wait.
+#include "account_text.h"
 #include "page_lobby.h"
 
-#include "../online/account.h"
 #include "../online/core.h"
 #include "../online/lobby.h"
 #include "../online/races_cleanup.h"
 #include "../online/report.h"
-#include "../plat.h"
+#include "plat.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -110,7 +110,7 @@ void mkwmp_cheat_line(const LobbyFlag *f, char *out, size_t cap) {
 int mkwmp_report_offered(void) {
     OnlineSnapshot s;
     online_core_snapshot(&s);
-    return s.server[0] != 0;
+    return s.server[0] && s.has_pin;   // somebody signed in, and a server
 }
 
 int mkwmp_can_report_to_host(const char *server, const char *name, int local) {
@@ -119,7 +119,7 @@ int mkwmp_can_report_to_host(const char *server, const char *name, int local) {
     if (local || !mkwmp_report_offered()) return 0;
     online_core_snapshot(&s);
     if (!s.name[0] || !s.has_pin || !s.consent || !seatapi_name_ok(name) || lobby_ci_equal(name, s.name)) return 0;
-    account_server_host(s.server, host, sizeof host);
+    mkwmp_server_host(s.server, host, sizeof host);
     return host[0] && lobby_ci_equal(server ? server : "", host);
 }
 
@@ -152,7 +152,7 @@ static struct { char key[12]; int count; } g_flag_counts[32];
 static void network_now(char *server, size_t cap) {
     OnlineSnapshot s;
     online_core_snapshot(&s);
-    account_server_host(s.server, server, cap);
+    mkwmp_server_host(s.server, server, cap);
 }
 
 void mkwmp_lobby_roster(int event, const char *key, const Roster *r) {

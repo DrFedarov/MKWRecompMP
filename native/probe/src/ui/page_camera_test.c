@@ -8,7 +8,7 @@
 #include "../camlib.h"
 #include "../online/core.h"
 #include "../online/voicedev.h"
-#include "../plat.h"
+#include "plat.h"
 #include "canvas.h"
 #include "page_voice.h"
 #include "ui.h"

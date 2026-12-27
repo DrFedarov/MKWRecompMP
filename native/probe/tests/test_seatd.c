@@ -1,12 +1,13 @@
 // seatd.c (the launcher's local API answered in the game) against tests/fake_seat.py: the seat with its ticket and
 // lobby, the heartbeat, a session lost and joined again, friends, voice settings and mutes, refusals (wrong PIN,
-// a purged profile restored) as seat.c reads them, and the lobby CA saved in home. Built by build_plugin.py --test with the core
-// sources it needs.   Usage: test_seatd <server base URL> <empty directory>
+// a purged profile restored) as seat.c reads them, the ports the server names, and the lobby CA saved in home. Built by
+// build_plugin.py --test-ui.   Usage: test_seatd <server base URL> <empty directory>
 #undef NDEBUG
 #include "../src/config.h"
-#include "../src/plat.h"
+#include "../src/natcheck.h"
+#include "plat.h"
 #include "../src/seat.h"
-#include "../src/seatapi.h"
+#include "seatapi.h"
 #include "../src/seatd.h"
 
 #include <assert.h>
@@ -71,7 +72,8 @@ int main(int argc, char **argv) {
     seat_parse(req("POST", "/local/v1/seat", NULL, &body), body, &r);
     assert(r.state == SEAT_SEATED && !strncmp(r.ticket, "mkw1.fake.", 10) && !strcmp(r.lobby, "lobby.example:443"));
     assert(mkwmp_config()->direct && mkwmp_config()->voice_port == 8907);
-    printf("seated: ticket %s, lobby %s, voice port %d\n", r.ticket, r.lobby, mkwmp_config()->voice_port);
+    assert(natcheck_port() == 20025);   // where the game's NAT probes go: the port this server names
+    printf("seated: ticket %s, lobby %s, voice port %d, NAT check port %u\n", r.ticket, r.lobby, mkwmp_config()->voice_port, natcheck_port());
     char ca[1024];
     assert(plat_home_path(ca, sizeof ca, "mkwmp-lobby-ca.pem"));
     FILE *f = fopen(ca, "rb");
@@ -109,9 +111,14 @@ int main(int argc, char **argv) {
     assert(seatapi_status(argv[1], &st).status == 200 && st.seated == taken - 1);
     free(st.lobby_ca);
     printf("the exit gives the seat back (%d -> %d taken)\n", taken, taken - 1);
+    // and none is taken any more, whatever the game still asks, until it starts again
+    seat_parse(req("POST", "/local/v1/seat", NULL, &body), body, &r);
+    assert(r.state != SEAT_SEATED && seatapi_status(argv[1], &st).status == 200 && st.seated == taken - 1);
+    free(st.lobby_ca);
+    seatd_start(&c);
     seat_parse(req("POST", "/local/v1/seat", NULL, &body), body, &r);
     assert(r.state == SEAT_SEATED && strcmp(r.ticket, ticket));
-    printf("heartbeat keeps the session; a lost one is joined again\n");
+    printf("the heartbeat keeps the session; no seat is taken while the game ends; the next game has a new one\n");
 
     assert(req("GET", "/local/v1/friends", NULL, &body) == 200 && strstr(body, "\"friends\":["));
     assert(req("GET", "/local/v1/voice", NULL, &body) == 200 && strstr(body, "\"enabled\":true"));
@@ -202,6 +209,10 @@ int main(int argc, char **argv) {
     assert(r.state == SEAT_REFUSED);
     if (seatapi_pin_ok(kKey)) assert(strstr(r.message, "not registered"));   // the 404 stands: no restore was tried
     printf("a purged profile with a device key: not restored (%s)\n", r.message);
+    seatd_stop();
+    snprintf(c.server, sizeof c.server, "http://127.0.0.1:9");   // another server: its port isn't known yet
+    seatd_start(&c);
+    assert(natcheck_port() == NATCHECK_PORT);
     seatd_stop();
     printf("test_seatd: OK\n");
     return 0;

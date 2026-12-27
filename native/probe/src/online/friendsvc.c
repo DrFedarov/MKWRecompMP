@@ -6,16 +6,19 @@
 #include "friendsvc.h"
 
 #include "core.h"
+#include "net.h"
 
 #include "../mkwmp_pin.h"
-#include "../plat.h"
+#include "plat.h"
+#include "infinity_load.h"
 
 #include <stdio.h>
 #include <string.h>
 
 typedef struct Ident {
     int why;                          // FRIENDSVC_ON when there is an account to sign in with, else why not
-    char base[300];                   // the accounts address (seatapi_accounts_base)
+    int infinity;                     // the player's Infinity account: net.h has it, and nothing below but the name
+    char base[300];                   // the server, whose own account it is
     char name[SEATAPI_NAME_MAX + 1];
     char pin[MKWMP_PIN_MAX];          // a PIN or a device key (mkwmp_pin.h)
 } Ident;
@@ -37,6 +40,8 @@ static void (*g_changed)(void);
 static int g_min_gap_ms = 5000, g_ms_per_s = 1000;
 static FriendWatch g_watch;           // the service's thread only
 static uint64_t g_note_until;         // g_lock: when a rate limit's wait ends (plat_ms), for the note's minutes
+static int32_t g_inf_came;            // Infinity told of the list of the account in use
+static uint64_t g_looked, g_busy_since;   // g_lock: a page read the view; an action began
 static int g_refused;                 // the service's thread: sign-ins refused in a row with this account
 
 void friendsvc_on_events(FriendsvcEvents fn) { g_events = fn; }
@@ -58,6 +63,7 @@ FriendsNote friendsvc_note_of(int action, const SeatApiResult *r, int accepted) 
         case FRIENDS_DECLINE: return FRIENDS_REQUEST_DECLINED;
         case FRIENDS_CANCEL: return FRIENDS_REQUEST_CANCELLED;
         case FRIENDS_REMOVE: return FRIENDS_REMOVED;
+        case FRIENDS_INVITE: return FRIENDS_INVITED;
         default: return FRIENDS_NOTE_NONE;
         }
     }
@@ -98,6 +104,7 @@ void friendsvc_view(FriendsvcView *out) {
     *out = g_view;
     uint64_t until = g_note_until;
     plat_unlock_shared(&g_lock);
+    __atomic_store_n(&g_looked, plat_ms(), __ATOMIC_RELAXED);
     if (out->note == FRIENDS_E_RATE_LIMITED && until) {   // the wait left now, not the one the server first said
         uint64_t now = plat_ms();
         out->note_seconds = until > now ? (int)((until - now + 999) / 1000) : 0;
@@ -122,6 +129,13 @@ int friendsvc_my_avatar(char *out, size_t cap) {
     plat_lock_shared(&g_lock);
     const int loaded = g_view.loaded;
     snprintf(out, cap, "%s", loaded ? g_view.list.my_avatar_url : "");
+    plat_unlock_shared(&g_lock);
+    return loaded;
+}
+
+static int friendsvc_loaded(void) {
+    plat_lock_shared(&g_lock);
+    int loaded = g_view.loaded;
     plat_unlock_shared(&g_lock);
     return loaded;
 }
@@ -155,20 +169,27 @@ static void note_set(FriendsNote note, const SeatApiResult *r, const char *name,
     g_view.note_seconds = r && r->retry_after > 0 ? r->retry_after : 0;
     g_note_until = g_view.note_seconds ? plat_ms() + (uint64_t)g_view.note_seconds * 1000u : 0;
     snprintf(g_view.note_name, sizeof g_view.note_name, "%s", name ? name : "");
-    snprintf(g_view.note_detail, sizeof g_view.note_detail, "%s", r && note == FRIENDS_E_REFUSED ? r->message : "");
+    snprintf(g_view.note_detail, sizeof g_view.note_detail, "%s", r && note >= FRIENDS_E_REFUSED ? r->message : "");
     g_note_is_poll = poll;
     g_view.rev++;
 }
 
 // ---- the account in the settings
 static void ident_read(Ident *id) {
-    char server[256] = "", name[64] = "", pin[MKWMP_PIN_MAX] = "", consent[8] = "";
-    online_core_setting_get("server", server, sizeof server);
+    char identity[256] = "", name[64] = "", pin[MKWMP_PIN_MAX] = "", consent[8] = "";
+    online_core_setting_get("identity", identity, sizeof identity);
     online_core_setting_get("pin_name", name, sizeof name);
     online_core_setting_get("pin", pin, sizeof pin);
     online_core_setting_get("consent18", consent, sizeof consent);
     memset(id, 0, sizeof *id);
-    if (!online_core_accounts(id->base, sizeof id->base) || !seatapi_name_ok(name) || !seatapi_pin_ok(pin)) {
+    if (net_plays_with_infinity(identity, name)) {
+        id->infinity = 1;
+        id->why = net_player(name, sizeof name) ? FRIENDSVC_ON : FRIENDSVC_NO_ACCOUNT;
+        snprintf(id->name, sizeof id->name, "%s", id->why == FRIENDSVC_ON ? name : "");
+        memset(pin, 0, sizeof pin);
+        return;
+    }
+    if (!online_core_server(id->base, sizeof id->base) || !seatapi_name_ok(name) || !seatapi_pin_ok(pin)) {
         id->base[0] = 0;
         id->why = FRIENDSVC_NO_ACCOUNT;
         return;
@@ -179,7 +200,7 @@ static void ident_read(Ident *id) {
 }
 
 static int ident_same(const Ident *a, const Ident *b) {
-    return a->why == b->why && !strcmp(a->base, b->base) && !strcmp(a->name, b->name) && !strcmp(a->pin, b->pin);
+    return a->why == b->why && a->infinity == b->infinity && !strcmp(a->base, b->base) && !strcmp(a->name, b->name) && !strcmp(a->pin, b->pin);
 }
 
 // Ends the presence of the account in use, when there is one: friends see the player offline at once.
@@ -191,25 +212,6 @@ static void presence_end(void) {
     g_token[0] = 0;
     plat_unlock(&g_lock);
     if (token[0] && base[0]) seatapi_presence_end(base, token);
-}
-
-// ---- what is played, for an Identity Provider
-static int32_t g_playing;
-static void activity_tell(const char *base, const char *token) {
-    if (!token[0] || !seatapi_is_identity(base)) return;
-    char server[256] = "";
-    online_core_setting_get("server", server, sizeof server);
-    int on = plat_load(&g_playing) && server[0];
-    SeatApiResult r = seatapi_activity(base, token, on ? NPLN_PRODUCT_GAME : NULL, on ? server : NULL, 0);
-    if (!ok_status(r.status)) online_core_log("friends: the activity was not taken: %d %s", r.status, r.code);
-}
-static void job_playing(void *arg) {
-    (void)arg;
-    char base[300], token[160];
-    if (friendsvc_presence(base, sizeof base, token, sizeof token)) activity_tell(base, token);
-}
-void friendsvc_playing(int on) {
-    if (plat_xchg(&g_playing, on != 0) != (on != 0)) online_core_post(job_playing, NULL);
 }
 
 int friendsvc_presence(char *base, size_t base_cap, char *token, size_t token_cap) {
@@ -242,6 +244,17 @@ static void job_act(void *arg) {
     for (int i = 0; i < g_view.list.nincoming; i++) accepted |= same_name(g_view.list.incoming[i].name, name);   // they asked first
     plat_unlock_shared(&g_lock);
 
+    if (id.infinity) {   // answered by friendsvc_answered
+        Infinity *inf = infinity_load(net_library(), plat_dl_sym) ? net_hold() : NULL;
+        int err = INFINITY_E_SIGNED_OUT;
+        if (inf) {
+            err = action == FRIENDS_INVITE ? infinity_invite(inf, name)
+                  : action == FRIENDS_ADD || action == FRIENDS_ACCEPT ? infinity_friend_add(inf, name) : infinity_friend_remove(inf, name);
+            net_release();
+        }
+        if (err < 0) friendsvc_answered(name, err, "");
+        return;
+    }
     SeatApiResult r = {0};   // no sign-in yet: "can't reach the server right now"
     if (token[0] && id.base[0]) {
         switch (action) {
@@ -263,11 +276,12 @@ static void job_act(void *arg) {
 }
 
 int friendsvc_act(int action, const char *name) {
-    if (action < FRIENDS_ADD || action > FRIENDS_REMOVE || !name || !plat_load(&g_on)) return 0;
+    if (action < FRIENDS_ADD || action > FRIENDS_INVITE || !name || !plat_load(&g_on)) return 0;
     plat_lock(&g_lock);
     int free_now = !g_view.busy;
     if (free_now) {
         g_view.busy = 1, g_view.rev++;
+        g_busy_since = plat_ms();
         g_job.action = action;
         snprintf(g_job.name, sizeof g_job.name, "%s", name);
     }
@@ -283,6 +297,51 @@ int friendsvc_act(int action, const char *name) {
         return 0;
     }
     return 1;
+}
+
+void friendsvc_answered(const char *name, int error, const char *text) {
+    SeatApiResult r = {.status = error ? 0 : 204};
+    snprintf(r.message, sizeof r.message, "%s", text ? text : "");
+    int accepted = 0;
+    plat_lock(&g_lock);
+    int ours = g_view.busy && same_name(g_job.name, name ? name : "");
+    if (ours) {
+        for (int i = 0; i < g_view.list.nincoming; i++) accepted |= same_name(g_view.list.incoming[i].name, g_job.name);
+        FriendsNote note = error && r.message[0] ? FRIENDS_E_TOLD : friendsvc_note_of(g_job.action, &r, accepted);
+        g_view.busy = 0;
+        note_set(note, &r, g_job.name, 0);
+    }
+    plat_unlock(&g_lock);
+    if (ours) changed();
+}
+
+typedef struct { char id[64]; int go; } Follow;
+static Follow g_follow;   // g_lock: the last one asked for
+static void job_follow(void *arg) {
+    (void)arg;
+    plat_lock_shared(&g_lock);
+    Follow f = g_follow;
+    plat_unlock_shared(&g_lock);
+    Infinity *inf = infinity_load(net_library(), plat_dl_sym) ? net_hold() : NULL;
+    if (!inf) return;
+    int r = f.go ? infinity_join(inf, f.id) : infinity_invite_dismiss(inf, f.id);   // a server: INFINITY_EV_PLAY names it
+    net_release();
+    if (r < 0) online_core_log("friends: %s: %d", f.go ? "following a friend" : "an invitation", r);
+    friendsvc_infinity_changed();
+}
+static int follow(const char *id, int go) {
+    plat_lock(&g_lock);
+    snprintf(g_follow.id, sizeof g_follow.id, "%s", id ? id : "");
+    g_follow.go = go;
+    plat_unlock(&g_lock);
+    return id && id[0] && online_core_post(job_follow, NULL);
+}
+int friendsvc_join(const char *id) { return follow(id, 1); }
+void friendsvc_invite_dismiss(const char *id) { follow(id, 0); }
+
+void friendsvc_infinity_changed(void) {
+    plat_store(&g_inf_came, 1);
+    if (g_wake) plat_event_set(g_wake);
 }
 
 // The account in the settings is no longer the one signed in: its presence ends now, which also ends the poll the
@@ -314,7 +373,6 @@ static uint64_t seconds_from(uint64_t now, int seconds) { return now + (uint64_t
 // A sign-in or a list that failed: the note, and when it is tried again.
 static uint64_t failed(const SeatApiResult *r, int *fails) {
     FriendsNote note = friendsvc_note_of(0, r, 0);
-    if (note == FRIENDS_E_DISCORD_REQUIRED) online_core_discord_required();   // the page "discord-link"
     int wait;
     if (note == FRIENDS_E_RATE_LIMITED) wait = r->retry_after > 900 ? 900 : r->retry_after > 0 ? r->retry_after : 60;
     else if (note == FRIENDS_E_UNREACHABLE) {
@@ -381,6 +439,64 @@ static int notify_prefs(void) {
     return notify;
 }
 
+// ---- Infinity's list, as the seat server's (the service's thread)
+static uint64_t g_inf_since;   // when this account's list was first asked for
+static void infinity_list(void) {
+    enum { CAP = SEATAPI_FRIENDS_MAX + 2 * SEATAPI_REQUESTS_MAX };
+    static InfinityFriend f[CAP];
+    static InfinityInvite inv[FRIENDSVC_INVITES_MAX];
+    static SeatApiFriends list;
+    static char join[SEATAPI_FRIENDS_MAX][64];
+    static FriendEvent events[FRIENDWATCH_EVENTS_MAX];
+    Infinity *inf = infinity_load(net_library(), plat_dl_sym) ? net_hold() : NULL;
+    if (!inf) return;
+    memset(&list, 0, sizeof list), memset(join, 0, sizeof join), memset(f, 0, sizeof f), memset(inv, 0, sizeof inv);
+    InfinityAccount a = {.size = sizeof a};
+    f[0].size = sizeof f[0], inv[0].size = sizeof inv[0];
+    int have = infinity_account(inf, &a) == INFINITY_OK;
+    int n = infinity_friends(inf, f, CAP), ninv = infinity_invites(inf, inv, FRIENDSVC_INVITES_MAX);
+    net_release();
+    if (have) snprintf(list.my_avatar_url, sizeof list.my_avatar_url, "%s", strlen(a.avatar_url) < sizeof list.my_avatar_url ? a.avatar_url : "");
+    for (int i = 0; i < n && i < CAP; i++) {
+        SeatApiFriend *to = NULL;
+        if (!seatapi_name_ok(f[i].name)) continue;
+        if (f[i].state == INFINITY_FRIEND_ASKS_YOU) to = list.nincoming < SEATAPI_REQUESTS_MAX ? &list.incoming[list.nincoming++] : NULL;
+        else if (f[i].state == INFINITY_FRIEND_ASKED) to = list.noutgoing < SEATAPI_REQUESTS_MAX ? &list.outgoing[list.noutgoing++] : NULL;
+        else if (list.nfriends < SEATAPI_FRIENDS_MAX) {
+            if (f[i].joinable) snprintf(join[list.nfriends], sizeof join[0], "%s", f[i].join);
+            to = &list.friends[list.nfriends++];
+            snprintf(to->state, sizeof to->state, "%s", f[i].state == INFINITY_FRIEND_PLAYING ? "playing" : f[i].state == INFINITY_FRIEND_ONLINE ? "online" : "offline");
+            if (f[i].state == INFINITY_FRIEND_PLAYING && f[i].game[0]) {
+                snprintf(to->game_name, sizeof to->game_name, "%s", f[i].game);
+                // its list names games by what the player reads: this one by its own, any other by none of our ids
+                snprintf(to->game, sizeof to->game, "%s", f[i].joinable || !strcmp(f[i].game, INFINITY_PRODUCT_NAME) ? NPLN_PRODUCT_GAME : "-");
+            }
+        }
+        if (!to) continue;
+        snprintf(to->name, sizeof to->name, "%s", f[i].name);
+        if (strlen(f[i].avatar_url) < sizeof to->avatar_url) snprintf(to->avatar_url, sizeof to->avatar_url, "%s", f[i].avatar_url);
+    }
+    // it does not say that a list is empty rather than not read yet: a moment online without one is an empty one
+    uint64_t now = plat_ms();
+    if (!g_inf_since) g_inf_since = now;
+    if (!plat_load(&g_inf_came) && n <= 0 && !(have && a.online && now - g_inf_since > (uint64_t)(5 * g_ms_per_s))) return;
+    list_apply(&list);
+    plat_lock(&g_lock);
+    g_view.infinity = 1;
+    memcpy(g_view.join, join, sizeof join);
+    g_view.ninvites = ninv < 0 ? 0 : ninv < FRIENDSVC_INVITES_MAX ? ninv : FRIENDSVC_INVITES_MAX;
+    for (int i = 0; i < g_view.ninvites; i++) {
+        snprintf(g_view.invites[i].id, sizeof g_view.invites[i].id, "%s", inv[i].id);
+        snprintf(g_view.invites[i].from, sizeof g_view.invites[i].from, "%s", inv[i].from);
+        snprintf(g_view.invites[i].text, sizeof g_view.invites[i].text, "%s", inv[i].text);
+    }
+    plat_unlock(&g_lock);
+    int told = friendwatch_diff(&g_watch, &list, notify_prefs(), now, events, FRIENDWATCH_EVENTS_MAX);
+    changed();
+    FriendsvcEvents sink = g_events;
+    if (told && sink) sink(events, told);
+}
+
 static void service(void *arg) {
     (void)arg;
     static SeatApiFriends list;                         // this thread's (one service at a time)
@@ -405,6 +521,8 @@ static void service(void *arg) {
             g_id = now;
             g_view.loaded = g_view.online = 0;
             memset(&g_view.list, 0, sizeof g_view.list);
+            memset(g_view.join, 0, sizeof g_view.join);
+            g_view.infinity = now.infinity, g_view.ninvites = 0, g_inf_since = 0;
             snprintf(g_view.name, sizeof g_view.name, "%s", now.name);
             if (!g_view.busy) g_view.note = FRIENDS_NOTE_NONE, g_view.note_name[0] = g_view.note_detail[0] = 0, g_note_is_poll = 0;
             g_view.state = now.why == FRIENDSVC_ON ? FRIENDSVC_SIGNING_IN : now.why;
@@ -415,7 +533,18 @@ static void service(void *arg) {
         if (now.why != FRIENDSVC_ON) {   // nothing to ask anyone: looked at again in a while
             void (*tick)(void) = g_changed;
             if (tick) tick();
+            plat_store(&g_inf_came, 0);
             if (pause_ms((uint32_t)(2 * g_ms_per_s))) break;
+            continue;
+        }
+        if (now.infinity) {   // the SDK keeps the list and says when it changed; asked more often while a page shows it
+            infinity_list();
+            plat_lock(&g_lock);
+            int late = g_view.busy && plat_ms() - g_busy_since > 30000;
+            plat_unlock(&g_lock);
+            if (late) friendsvc_answered(g_job.name, INFINITY_E_OFFLINE, "");
+            int shown = plat_ms() - __atomic_load_n(&g_looked, __ATOMIC_RELAXED) < 10000;
+            if (pause_ms((uint32_t)((shown || !friendsvc_loaded() ? 2 : 15) * g_ms_per_s))) break;
             continue;
         }
         uint64_t t = plat_ms();
@@ -438,7 +567,6 @@ static void service(void *arg) {
             snprintf(g_token, sizeof g_token, "%s", token);
             plat_unlock(&g_lock);
             if (plat_load(&g_quit)) break;   // the stop ends this presence too
-            if (plat_load(&g_playing)) activity_tell(now.base, token);
         }
         if (last_poll && t - last_poll < (uint64_t)g_min_gap_ms) {   // a busy server answers every poll at once
             if (pause_ms((uint32_t)((uint64_t)g_min_gap_ms - (t - last_poll)))) break;

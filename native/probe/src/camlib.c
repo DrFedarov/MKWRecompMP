@@ -3,6 +3,7 @@
 #include "camlib.h"
 
 #include "log.h"
+#include "libnames.h"
 #include "plat.h"
 #include "../../camera/src/mkwmp_camera.h"
 
@@ -51,20 +52,20 @@ static int load(void) {
     }
     if (dir[0]) {
         size_t n = strlen(dir);
-        snprintf(path, sizeof path, "%s%s%s", dir, dir[n - 1] == '/' || dir[n - 1] == '\\' ? "" : "/", PLAT_CAMERA_LIB);
-    } else if (!plat_home_path(path, sizeof path, PLAT_CAMERA_LIB)) {
+        snprintf(path, sizeof path, "%s%s%s", dir, dir[n - 1] == '/' || dir[n - 1] == '\\' ? "" : "/", MKWMP_CAMERA_LIB);
+    } else if (!plat_home_path(path, sizeof path, MKWMP_CAMERA_LIB)) {
         g_missing = 1;
         return 0;
     }
     void *m = plat_dl_open(path);
     if (!m) {
-        mkwmp_log("camera: %s not found (error %lu): no capture, the test pattern still works", PLAT_CAMERA_LIB, plat_last_error());
+        mkwmp_log("camera: %s not found (error %lu): no capture, the test pattern still works", MKWMP_CAMERA_LIB, plat_last_error());
         g_missing = 1;
         return 0;
     }
     mkwmp_camera_abi_fn abi = (mkwmp_camera_abi_fn)plat_dl_sym(m, "mkwmp_camera_abi");
     if (!abi || abi() != MKWMP_CAMERA_ABI) {
-        mkwmp_log("camera: %s ABI %d, want %d: no capture", PLAT_CAMERA_LIB, abi ? abi() : -1, MKWMP_CAMERA_ABI);
+        mkwmp_log("camera: %s ABI %d, want %d: no capture", MKWMP_CAMERA_LIB, abi ? abi() : -1, MKWMP_CAMERA_ABI);
         plat_dl_close(m);
         g_missing = 1;
         return 0;
@@ -79,7 +80,7 @@ static int load(void) {
     SYM(status, "mkwmp_camera_status");
 #undef SYM
     if (!g_lib.init || !g_lib.devices_json || !g_lib.start || !g_lib.set_mirror || !g_lib.stop || !g_lib.frame || !g_lib.status) {
-        mkwmp_log("camera: %s lacks an export: no capture", PLAT_CAMERA_LIB);
+        mkwmp_log("camera: %s lacks an export: no capture", MKWMP_CAMERA_LIB);
         plat_dl_close(m);
         memset(&g_lib, 0, sizeof g_lib);
         g_missing = 1;

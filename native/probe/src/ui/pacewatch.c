@@ -7,7 +7,7 @@
 
 #include "../log.h"
 #include "../pace.h"
-#include "../plat.h"
+#include "plat.h"
 
 #include <stdio.h>
 

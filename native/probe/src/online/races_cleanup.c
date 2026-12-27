@@ -3,7 +3,7 @@
 // The retired race history's files: see races_cleanup.h.
 #include "races_cleanup.h"
 
-#include "../plat.h"
+#include "plat.h"
 #include "datadir.h"
 
 #include <stdio.h>

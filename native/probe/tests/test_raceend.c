@@ -19,7 +19,7 @@
 #include "../src/gameaddrs.h"
 #include "../src/guesthook.h"
 #include "../src/log.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/raceend.h"
 
 RtApi g_rt;

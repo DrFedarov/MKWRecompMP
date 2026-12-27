@@ -3,7 +3,7 @@
 // Report Abuse: see report.h.
 #include "report.h"
 
-#include "../plat.h"
+#include "plat.h"
 #include "core.h"
 #include "friendsvc.h"
 #include "lobby.h"

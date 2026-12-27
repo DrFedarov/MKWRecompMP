@@ -3,9 +3,9 @@
 // The mod's data folder and the removal of the retired Nextendo provider's files: see datadir.h.
 #include "datadir.h"
 
-#include "../plat.h"
-#include "upd_crypto.h"
+#include "plat.h"
 #include "core.h"
+#include "upd_crypto.h"   // the Infinity SDK's SHA-256
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,11 +39,11 @@ static void vault_name(const char *pid, char *out, size_t cap) {
     static const char kHex[] = "0123456789abcdef";
     char key[64];
     int n = snprintf(key, sizeof key, "mkwmp nextendo vault %lld", strtoll(pid, NULL, 10));
-    UpdSha256 s;
+    InfpUpdSha256 s;
     uint8_t d[32];
-    upd_sha256_init(&s);
-    upd_sha256_update(&s, key, (size_t)n);
-    upd_sha256_final(&s, d);
+    infp_upd_sha256_init(&s);
+    infp_upd_sha256_update(&s, key, (size_t)n);
+    infp_upd_sha256_final(&s, d);
     char id[17];
     for (int i = 0; i < 16; i++) id[i] = kHex[(d[i / 2] >> (i % 2 ? 0 : 4)) & 15];
     id[16] = 0;

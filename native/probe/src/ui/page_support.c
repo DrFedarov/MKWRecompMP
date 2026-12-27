@@ -20,10 +20,11 @@ int mkwmp_page_support_register(int order) {
 
 #include "../log.h"
 #include "../mkwmp_pin.h"
-#include "../online/bugreport.h"
 #include "../online/core.h"
-#include "../plat.h"
-#include "../plat_files.h"
+#include "../online/perflog.h"
+#include "plat.h"
+#include "account_text.h"
+#include "infinity_report.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,7 +58,7 @@ enum { IDLE, WORKING, DONE, FAILED };
 
 static int32_t g_read, g_debug, g_perf = -1;   // g_perf: -1 no mkw.ini to change
 static int32_t g_state = IDLE;
-static BugReportOut g_out;                     // the worker's, until g_state says DONE or FAILED
+static InfinityReport g_out;                   // the worker's, until g_state says DONE or FAILED
 static int g_home;                             // the start screen's card is registered
 
 // The start screen's card while Debug Mode is on (it slows the game down: said where Play is)
@@ -71,14 +72,6 @@ static void home_update(void) {
         ui_remove(MKW_UI_HOME_ITEM, "debug-mode");
         g_home = 0;
     }
-}
-
-void mkwmp_support_runtime(void) {
-    static const char *const kLogs[] = {"mkw.log", "launcher.log", "setup.log", "warm.log", NULL};
-    static const char *const kOldLogs[] = {"mkw.1.log", "mkw.2.log", "mkw.3.log", "mkw.4.log", NULL};
-    static const char *const kGameFiles[] = {"mkw.ini", "setup-state.json", NULL};
-    bugreport_set_runtime(&(BugReportRuntime){.log_dir = "logs", .logs = kLogs, .old_logs = kOldLogs,
-                                              .game_files = kGameFiles, .settings = "mkw.ini", .perf_log = 1});
 }
 
 static void job_read(void *arg) {
@@ -104,57 +97,92 @@ static void job_write_perf(void *arg) {
     ui_invalidate();
 }
 
-// ---- Found a Bug?
+// ---- Found a Bug? The SDK's report part packs the files and makes the issue's address (infinity_report.h).
 typedef struct {
-    BugReportIn in;
-    char pin[MKWMP_PIN_MAX];   // a PIN or a whole device key: redacted from the logs
-    char network[300], mod_dir[600], version[64], recomp[64];
+    char pin[MKWMP_PIN_MAX];   // a PIN or a whole device key: overwritten in the files
+    char mod_dir[600], version[160], facts[600];
 } Prep;
 
 static void report_thread(void *arg) {
     Prep *p = arg;
-    if (p->in.in_game) log_flush();   // the session's lines so far, in mkwmp.log
-    static BugReportOut out;
-    bugreport_make(&p->in, NULL, &out);
-    if (out.ok)
-        mkwmp_log("support: bug report saved (%d files, %llu bytes%s)", out.files, (unsigned long long)out.bytes,
+    log_flush();   // the session's lines so far, in mkwmp.log
+    static const struct { const char *file, *in_zip; uint32_t flags; } kFiles[] = {   // from the mod's folder: the game's is two above
+        {"mkwmp.log", "mkwmp.log", 0},
+        {"../../logs/mkw.log", "mkw-recomp/mkw.log", 0},
+        {"../../logs/launcher.log", "mkw-recomp/launcher.log", 0},
+        {"../../logs/setup.log", "mkw-recomp/setup.log", 0},
+        {"../../logs/warm.log", "mkw-recomp/warm.log", 0},
+        {"../../mkw.ini", "mkw-recomp/mkw.ini", 0},
+        {"../../setup-state.json", "mkw-recomp/setup-state.json", 0},
+        {"../../mkwmp-crash.log", "crash/mkwmp-crash.log", 0},
+        {"../../logs/mkw.1.log", "mkw-recomp/mkw.1.log", INFINITY_REPORT_IF_ROOM},
+        {"../../logs/mkw.2.log", "mkw-recomp/mkw.2.log", INFINITY_REPORT_IF_ROOM},
+        {"../../logs/mkw.3.log", "mkw-recomp/mkw.3.log", INFINITY_REPORT_IF_ROOM},
+        {"../../logs/mkw.4.log", "mkw-recomp/mkw.4.log", INFINITY_REPORT_IF_ROOM},
+        {"../../mkwmp-crash-*", "crash/", INFINITY_REPORT_IF_ROOM},
+        {"../../logs/perf/run.prof*", "perf/", INFINITY_REPORT_IF_ROOM},
+    };
+    enum { FILES = sizeof kFiles / sizeof kFiles[0] };
+    static char path[FILES][700];   // one report at a time (g_state)
+    InfinityReportFile files[FILES];
+    for (int i = 0; i < FILES; i++) {
+        snprintf(path[i], sizeof path[i], "%s/%s", p->mod_dir, kFiles[i].file);
+        files[i] = (InfinityReportFile){path[i], kFiles[i].in_zip, kFiles[i].flags};
+    }
+    char logs[700] = "";
+    const int elsewhere = plat_getenv("MKWMP_REPORT_DIR", logs, sizeof logs) && logs[0];   // the tests
+    if (!elsewhere) snprintf(logs, sizeof logs, "%s/../../logs", p->mod_dir);
+    const char *secrets[1] = {p->pin};
+    InfinityReportConfig c = {
+        .size = sizeof c, .file_count = FILES, .files = files, .id = "mkwmp", .name = "MKWRecompMP", .version = p->version,
+        .issues = "https://github.com/InfinityMP/MKWRecompMP/issues/new?template=bug_report.yml&labels=bug",
+        .facts = p->facts, .secrets = secrets, .secret_count = p->pin[0] != 0, .folder = logs, .to_folder = (uint32_t)elsewhere,
+    };
+    static InfinityReport out;
+    memset(&out, 0, sizeof out);
+    out.size = sizeof out;
+    const int made = infinity_report_make(&c, &out);
+    if (made)
+        mkwmp_log("support: bug report saved (%u files, %llu bytes%s)", (unsigned)out.files, (unsigned long long)out.bytes,
                   out.left_out ? ", some left out to stay under 25 MB" : "");
-    else mkwmp_log("support: bug report not saved: %s", out.why);
+    else mkwmp_log("support: bug report not saved: %s", out.error);
     g_out = out;
-    plat_store(&g_state, out.ok ? DONE : FAILED);
-    if (out.url[0]) ui_open_url(out.url);   // the issue, as the launcher opened it
+    plat_store(&g_state, made ? DONE : FAILED);
+    if (out.url[0]) ui_open_url(out.url);
     ui_invalidate();
+    memset(p, 0, sizeof *p);
     free(p);
+}
+
+static void report_failed(const char *why) {
+    memset(&g_out, 0, sizeof g_out);
+    snprintf(g_out.error, sizeof g_out.error, "%s", why);
+    plat_store(&g_state, FAILED);
+    ui_invalidate();
 }
 
 static void job_report(void *arg) {
     (void)arg;
     Prep *p = calloc(1, sizeof *p);
     if (!p) {
-        snprintf(g_out.why, sizeof g_out.why, "out of memory");
-        plat_store(&g_state, FAILED);
-        ui_invalidate();
+        report_failed("out of memory");
         return;
     }
-    char server[256] = "", v[8] = "";
+    char v[8] = "", where[300], host[300];
+    OnlineSnapshot s;
+    online_core_snapshot(&s);
+    mkwmp_account_where(&s, where, sizeof where);
+    mkwmp_server_host(s.server, host, sizeof host);
     online_core_setting_get("pin", p->pin, sizeof p->pin);
-    online_core_setting_get("server", server, sizeof server);
     online_core_setting_get(MKWMP_DEBUG_SETTING, v, sizeof v);
-    if (server[0]) snprintf(p->network, sizeof p->network, "MKWRecompMP server %s", server);
     snprintf(p->mod_dir, sizeof p->mod_dir, "%s", mkwmp_ui_mod_dir());
-    snprintf(p->version, sizeof p->version, "%s", mkwmp_ui_version());
-    snprintf(p->recomp, sizeof p->recomp, "%s", mkwmp_ui_port_version());
-    p->in.mod_dir = p->mod_dir, p->in.mod_version = p->version, p->in.recomp_version = p->recomp;
-    p->in.network = p->network;
-    p->in.secrets[0] = p->pin;
-    p->in.debug_mode = mkwmp_debug_setting_on(v);
-    p->in.perf_log = perflog_state(NULL) == 1;
-    p->in.in_game = mkwmp_ui_host() == MKW_UI_HOST_GAME;
+    snprintf(p->version, sizeof p->version, "%s, mkw-recomp %s", mkwmp_ui_version(), mkwmp_ui_port_version()[0] ? mkwmp_ui_port_version() : "?");
+    snprintf(p->facts, sizeof p->facts, "Network: MKWRecompMP server %s\nAccount: %s\nWhere: %s\nDebug mode: %s\nPerformance log: %s", host,
+             !s.has_pin ? "none" : where, mkwmp_ui_host() == MKW_UI_HOST_GAME ? "in the game" : "in the start screen",
+             mkwmp_debug_setting_on(v) ? "on" : "off", perflog_state(NULL) == 1 ? "on" : "off");
     if (!plat_thread_start(report_thread, p)) {
         free(p);
-        snprintf(g_out.why, sizeof g_out.why, "no thread to save the logs");
-        plat_store(&g_state, FAILED);
-        ui_invalidate();
+        report_failed("no thread to save the logs");
     }
 }
 
@@ -162,9 +190,15 @@ static void start_report(void) {
     if (plat_load(&g_state) == WORKING) return;
     plat_store(&g_state, WORKING);
     if (!online_core_post(job_report, NULL)) {
-        snprintf(g_out.why, sizeof g_out.why, "the mod's worker is not running");
-        plat_store(&g_state, FAILED);
+        report_failed("the mod's worker is not running");
     }
+}
+
+static void show_folder(void) {
+    static InfinityReport zip;   // without the form's address: its folder alone
+    zip = g_out;
+    zip.url[0] = 0;
+    infinity_report_open(&zip);
 }
 
 static void build(const MkwUiBuilder *b, void *user) {
@@ -183,9 +217,9 @@ static void build(const MkwUiBuilder *b, void *user) {
         snprintf(line, sizeof line, "%s\n%s", g_out.on_desktop ? kSupport.step_zip_desktop : kSupport.step_zip, g_out.zip);
         b->card(b, "sup.ready", kSupport.ready, line, &file, MKW_UI_TONE_OK);
         if (b->button(b, "sup.issue", kSupport.open_issue, MKW_UI_BUTTON_NORMAL)) ui_open_url(g_out.url);
-        if (b->button(b, "sup.folder", kSupport.open_folder, MKW_UI_BUTTON_NORMAL)) plat_show_file(g_out.zip);
+        if (b->button(b, "sup.folder", kSupport.open_folder, MKW_UI_BUTTON_NORMAL)) show_folder();
     } else if (state == FAILED) {
-        b->card(b, "sup.failed", kSupport.failed, g_out.why, &error, MKW_UI_TONE_ERROR);
+        b->card(b, "sup.failed", kSupport.failed, g_out.error, &error, MKW_UI_TONE_ERROR);
         if (g_out.url[0] && b->button(b, "sup.issue", kSupport.open_issue, MKW_UI_BUTTON_NORMAL)) ui_open_url(g_out.url);
     }
 
@@ -214,7 +248,6 @@ static void build(const MkwUiBuilder *b, void *user) {
 }
 
 int mkwmp_page_support_register(int order) {
-    mkwmp_support_runtime();
     plat_store(&g_read, 0);
     plat_store(&g_state, IDLE);
     g_home = 0;

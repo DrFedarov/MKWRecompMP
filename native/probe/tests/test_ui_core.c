@@ -23,7 +23,7 @@
 #include "fake_ui.h"
 
 #include "../src/online/core.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/ui/page_community.h"
 #include "../src/ui/page_online.h"
 #include "../src/ui/ui.h"
@@ -68,7 +68,7 @@ static const char kRegistered[] =
     "page report content \"Report Abuse\"\n"
     "page camera-test content \"Camera test\"\n"
     "tab online \"Online\" icon=globe page=online order=0\n"
-    "home online-setup card \"Set up online play\" \"Pick a server and register a gamertag. Offline play works without it.\" icon=globe page=options order=-10 tone=warn\n"
+    "home online-setup card \"Set up online play\" \"Sign in to play online. Offline play works without it.\" icon=globe page=options order=-10 tone=warn\n"
     "home friends dock \"Friends\" icon=friends page=friends order=0\n"
     "home friends-y shortcut \"Friends\" icon=friends page=friends order=0 button=y\n";
 enum { N_REGISTERED = 28 };
@@ -184,8 +184,7 @@ static void test_core(void) {
     assert(wait_state(account_read));
     online_core_snapshot(&s);
     assert(s.running && s.where == ONLINE_HOST_GAME && !strcmp(s.name, "Luz") && !s.has_pin && !s.consent && s.reloads == 1);
-    // 7 for the account; the shared account store's first look (npln store.c, on the worker right after) may read more
-    assert(plat_load(&g_host.gets) >= 7 && plat_load(&g_host.invalidations) >= 1);
+    assert(plat_load(&g_host.gets) >= 5 && plat_load(&g_host.invalidations) >= 1);   // server, identity, name, PIN, consent
     // jobs run in the order they were queued, off the caller's thread
     assert(online_core_post(job_letter, "a") && online_core_post(job_letter, "b") && online_core_post(job_letter, "c"));
     assert(wait_state(ordered));
@@ -197,7 +196,7 @@ static void test_core(void) {
     assert(s.rev > rev && s.running);
     for (int i = 0; i < 5000 && plat_load(&g_host.invalidations) == inv; i++) plat_sleep_ms(1);
     assert(plat_load(&g_host.invalidations) > inv);
-    int32_t logs = plat_load(&g_host.logs);   // the shared account store may have said a line of its own already
+    int32_t logs = plat_load(&g_host.logs);
     online_core_log("%s %d", "a line", 1);
     assert(plat_load(&g_host.logs) == logs + 1);
     online_core_stop();
@@ -223,7 +222,6 @@ static void test_ui(uint32_t host) {
     const char *where = host == MKW_UI_HOST_GAME ? "Running in the game." : "Running in the start screen.";
     char want[4096], page[64];
     fake_ui_reset(host, NULL);
-    fake_ui_setting("beholder", "http://127.0.0.1:9");   // the announcer of the Servers page: a closed local port, never the real one
     const MkwUiApi *ui = fake_ui_api();
     assert(!mkwmp_ui_running() && !ui_toast(MKW_UI_TONE_INFO, NULL, "t", "x") && !ui_open("friends"));   // no UI yet
 
@@ -260,13 +258,13 @@ static void test_ui(uint32_t host) {
     assert(fake_ui_build(MKW_UI_NAV_ITEM, "online/infinity", 1, g_text, sizeof g_text) >= 5);
     assert(!strncmp(g_text, "card cm.card \"Infinity\" \"Join the official server\"", 50) &&
            strstr(g_text, "canvas cm.banner") && strstr(g_text, "button cm.join"));
-    // Options > Account (NPLN's shared page) took the place of Options > Profile: no entry "profile" is left
+    // Options > Account took the place of Options > Profile: no entry "profile" is left
     assert(fake_ui_has(MKW_UI_NAV_ITEM, "options/account") && !fake_ui_has(MKW_UI_NAV_ITEM, "options/profile"));
     // Options > Account also covers the servers (its Advanced part): no entry "servers" and no page hidden-servers
     assert(!fake_ui_has(MKW_UI_NAV_ITEM, "options/servers") && !fake_ui_has(MKW_UI_PAGE, "hidden-servers"));
     // Options > Account also has the privacy policy and the consent (its Privacy part): no entry "privacy", no page
     assert(!fake_ui_has(MKW_UI_NAV_ITEM, "options/privacy") && !fake_ui_has(MKW_UI_PAGE, "privacy"));
-    // a fresh install lands on Options > Account (NPLN's shared page shows its own welcome while signed out): the start
+    // a fresh install lands on Options > Account (which shows its own welcome while signed out): the start
     // screen's welcome step and the home card open "options", which opens on Account; the mod has no welcome page of its own
     {
         uint32_t flags = 0;
@@ -360,7 +358,7 @@ static void test_ui(uint32_t host) {
     assert(fake_ui_wait_invalidations(inv, 5000) && wait_state(reloaded_twice));   // (the friends service invalidates too)
     online_core_snapshot(&s);
     assert(s.reloads == 2 && s.consent && s.has_pin && !strcmp(s.name, "Luz"));
-    snprintf(want, sizeof want, "text dim \"%s\"\nrow_action about.account \"Account in this profile\" \"Luz on http://seat.test:8905\"\n", where);
+    snprintf(want, sizeof want, "text dim \"%s\"\nrow_action about.account \"Account in this profile\" \"Luz on seat.test:8905\"\n", where);
     assert(fake_ui_build(MKW_UI_NAV_ITEM, "options/about", 0, g_text, sizeof g_text) == 19);
     assert(strlen(g_text) > strlen(want) && !strcmp(g_text + strlen(g_text) - strlen(want), want));
     assert(!strstr(g_text, "333333"));   // the PIN is never part of the state a page shows
@@ -419,7 +417,6 @@ static void test_ui(uint32_t host) {
 static void test_old_runtime(void) {
     fake_ui_no_drawers(1);
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
-    fake_ui_setting("beholder", "http://127.0.0.1:9");
     assert(mkwmp_ui_start(fake_ui_api(), "1.7.0-test"));
     fake_ui_dump(g_text, sizeof g_text);
     assert(strstr(g_text, "page friends content \"Friends\"\n"));   // no "drawer", no icon: not read
@@ -441,7 +438,6 @@ static void test_invitation_columns(void) {
     fake_ui_with_columns(1);
     fake_ui_with_open_url(1);   // Join opens the address through the runtime: never a real browser here
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
-    fake_ui_setting("beholder", "http://127.0.0.1:9");
     assert(mkwmp_ui_start(fake_ui_api(), "1.7.0-test"));
     assert(fake_ui_build(MKW_UI_PAGE, "community", 1, g_text, sizeof g_text) >= 10);
     EXPECT_TEXT(g_text, "column 1.1 center inset=40 background dark\n"
@@ -481,7 +477,6 @@ static void test_invitation_columns(void) {
 static void test_invitation(int popup) {
     fake_ui_with_popup(popup);
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
-    fake_ui_setting("beholder", "http://127.0.0.1:9");
     assert(mkwmp_ui_start(fake_ui_api(), "1.7.0-test") && fake_ui_refusals() == 0);
     assert(ui_has_popup() == popup);
     fake_ui_dump(g_text, sizeof g_text);
@@ -545,7 +540,9 @@ static void test_library(const char *path, const char *mod_dir) {
     assert(init(fake_ui_api(), 0, &message) != 0 && message && fake_ui_count(MKW_UI_ANY) == 0);
     printf("library: an unusable table declined: %s\n", message);
 
-    // the real thing: no launcher answers (no mkwmp.toml here), so native: the pages are registered
+    // the real thing: no launcher answers (no mkwmp.toml here), so native: the pages are registered. The library knows the
+    // real official server: this test plays on another one, and never asks it anything
+    fake_ui_setting("server", "http://127.0.0.1:9");
     message = NULL;
     assert(init(fake_ui_api(), MKW_UI_VERSION, &message) == 0 && !message);
     assert(fake_ui_dump(g_text, sizeof g_text) == N_REGISTERED && fake_ui_refusals() == 0);
@@ -560,11 +557,11 @@ static void test_library(const char *path, const char *mod_dir) {
     assert(fake_ui_wait_invalidations(inv, 5000));
     for (int i = 0; i < 5000; i++) {   // (the first read, queued at the start, may be the one that told)
         assert(fake_ui_build(MKW_UI_NAV_ITEM, "options/about", 0, g_text, sizeof g_text) >= 13);
-        if (strstr(g_text, "\"Account in this profile\" \"Luz\"\n")) break;
+        if (strstr(g_text, "\"Account in this profile\" \"Luz on 127.0.0.1:9\"\n")) break;
         plat_sleep_ms(1);
     }
     assert(strstr(g_text, "text dim \"Running in the start screen.\"\n"));
-    assert(strstr(g_text, "row_action about.account \"Account in this profile\" \"Luz\"\n"));
+    assert(strstr(g_text, "row_action about.account \"Account in this profile\" \"Luz on 127.0.0.1:9\"\n"));
     // Play or Quit: on_close leaves nothing; the mod enabled again: mkw_ui_init again
     assert(fake_ui_close() == 1 && fake_ui_count(MKW_UI_ANY) == 0);
     assert(strstr(fake_ui_last_log(), "28 registration(s) removed"));

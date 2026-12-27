@@ -53,7 +53,7 @@
 #include "log.h"
 #include "nnssl.h"
 #include "online/friendsvc.h"    // native mode: the friends list the game's own friend list reads
-#include "online/update.h"       // native mode: a required update holds online play; the updater's quit
+#include "online/net.h"          // Infinity: who plays
 #include "overlay.h"
 #include "plat.h"
 #include "probe.h"
@@ -69,10 +69,11 @@
 #include "ui/page_online.h"
 #include "ui/pacewatch.h"        // "Your PC can't keep up" (plugin API 7's game clock)
 #include "ui/natwatch.h"         // "No answer to the network check" (natcheck.h)
+#include "ui/page_about.h"       // the check for a newer mod, and the quit the updater needs
 #include "ui/page_account.h"     // its play button closes the in-game menu
 #include "ui/page_support.h"     // Debug Mode's setting (Options > Support)
 #ifndef MKWMP_BUILTIN
-#include "online/bugreport.h"    // the performance log's state (mkw.ini)
+#include "online/perflog.h"      // the performance log's state (mkw.ini)
 #endif
 #include "ui/ui.h"
 #include "voice.h"
@@ -226,14 +227,15 @@ static void game_exiting(void *user) {
     camlib_stop_now();
     voice_shutdown();
     seatd_stop();
+    net_stop();
     // the plugin goes: the runtime's menu keys are its own again (native mode never took them)
     if (g_mode != MKWMP_MODE_NATIVE) overlay_menu_redirect(g_api, 0);
     hacks_offline();
     log_flush();   // the session's last lines in mkwmp.log before the process ends (the writer thread ends with it)
 }
 
-// The network the mod's settings name, set up as the start of the game does it: 1 when one is (an MKWMP server with a
-// signed-up name, its PIN and the consent), 0 when nothing is. Read at the
+// The network the mod's settings name, set up as the start of the game does it: 1 when one is (a server, and the
+// player's Infinity account or their account on that server), 0 when nothing is. Read at the
 // start (use_settings), and again at the player's first Online Play when nothing was set up then and the mod's pages
 // can set it up in the game (online_decide: npln_engage_unconfigured).
 static int g_native_capable;   // no launcher in charge and a runtime with the "ui" extension (the mod's pages)
@@ -241,15 +243,16 @@ static int g_undecided;        // nothing set up at the start: the player's firs
 static int g_set_up;           // the last decide_settings set a network up (a seat service)
 static int g_camera;           // use_camera ran: the camera was installed for an MKWMP server at the start
 
-// The settings a decision reads, as one string: what the player can change in the mod's pages (the network, the
-// server and the Identity Provider it names, the account, the consent). Kept in memory only, never logged (the PIN is in it).
-enum { SETUP_KEY_MAX = 800 };
+// What a decision reads, as one string: what the player can change in the mod's pages (the server, whose accounts it
+// takes, the account). Kept in memory only, never logged (the PIN is in it).
+enum { SETUP_KEY_MAX = 900 };
 static void setup_key(const MkwPluginApi *api, char *out, size_t cap) {
     static const char *const keys[] = {"server", "identity", "pin_name", "pin", "consent18"};
-    size_t n = 0;
-    out[0] = 0;
+    char v[256] = "";
+    net_player(v, sizeof v);
+    size_t n = (size_t)snprintf(out, cap, "%s\x1f", v);
     for (size_t i = 0; i < sizeof keys / sizeof keys[0] && n + 1 < cap; i++) {
-        char v[256] = "";
+        v[0] = 0;
         api->setting_get(keys[i], v, sizeof v);
         int w = snprintf(out + n, cap - n, "%s\x1f", v);
         if (w < 0) break;
@@ -259,20 +262,25 @@ static void setup_key(const MkwPluginApi *api, char *out, size_t cap) {
 static char g_decided_key[SETUP_KEY_MAX];   // setup_key at the last decision
 
 static int decide_settings(const MkwPluginApi *api) {
-    setup_key(api, g_decided_key, sizeof g_decided_key);
-    char consent[8] = "", server[256] = "", pin[MKWMP_PIN_MAX] = "", pin_name[64] = "", voice[8] = "";
+    char consent[8] = "", server[256] = "", identity[256] = "", pin[MKWMP_PIN_MAX] = "", pin_name[64] = "", voice[8] = "";
     api->setting_get("consent18", consent, sizeof consent);
     api->setting_get("server", server, sizeof server);
     api->setting_get("pin", pin, sizeof pin);
     api->setting_get("pin_name", pin_name, sizeof pin_name);
+    api->setting_get("identity", identity, sizeof identity);
+    // The player's Infinity account; or, on a server that keeps accounts of its own, the one the settings hold for it
+    int infinity = net_plays_with_infinity(identity, pin_name), ready;
+    if (infinity) ready = net_player_wait(pin_name, sizeof pin_name, 1000);
+    else ready = !strcmp(consent, "1") && seatapi_name_ok(pin_name) && seatapi_pin_ok(pin);
+    setup_key(api, g_decided_key, sizeof g_decided_key);
     int voice_on = api->setting_get("voice", voice, sizeof voice) && !strcmp(voice, "1");   // off until turned on
-    // The MKWMP name is the one the launcher signed in with (pin_name), not the game's profile name.
+    // The gamertag, not the game's profile name.
     const char *name = pin_name;
     int lang_pt = api->language && (!strcmp(api->language, "pt-BR") || !strcmp(api->language, "pt"));
-    if (strcmp(consent, "1") || !seatapi_name_ok(name) || !seatapi_pin_ok(pin)) {
+    if (!ready) {
         g_needs_setup = !mkwmp_config()->present;   // a mkwmp.toml (the launcher's) still works without them
-        mkwmp_log("plugin: no MKWRecompMP account in the mod's settings (consent %s, %s): %s",
-                  strcmp(consent, "1") ? "no" : "yes", seatapi_name_ok(name) && seatapi_pin_ok(pin) ? "signed up" : "not signed up",
+        mkwmp_log("plugin: %s: %s", !infinity ? "no account on the server the settings name, or no consent"
+                  : net_missing() ? "Infinity's library is not in the mod's folder" : "not signed in to Infinity",
                   g_needs_setup ? "online play stays off" : "using mkwmp.toml");
         return 0;
     }
@@ -284,12 +292,10 @@ static int decide_settings(const MkwPluginApi *api) {
     g_needs_setup = 0;
     SeatdConfig c = {0};
     seatapi_base(server, c.server, sizeof c.server);
-    char identity[256] = "";   // the server's Identity Provider, when it names one: the account is there
-    api->setting_get("identity", identity, sizeof identity);
-    if (!seatapi_accounts_base(c.server, identity, c.accounts, sizeof c.accounts))
-        snprintf(c.accounts, sizeof c.accounts, "%s", c.server);
+    c.infinity = infinity;
     snprintf(c.name, sizeof c.name, "%s", name);
-    snprintf(c.pin, sizeof c.pin, "%s", pin);
+    if (!infinity) snprintf(c.pin, sizeof c.pin, "%s", pin);
+    memset(pin, 0, sizeof pin);
     c.voice = voice_on;
     c.setting_get = api->setting_get;
     c.setting_set = api->setting_set;
@@ -336,6 +342,8 @@ static int online_decide(void) {
 
 // With the player's consent and a signed-up name (from the launcher, or the mod's pages), the plugin signs in itself
 // (seatd.c) unless a running launcher started the game.
+static void infinity_log(const char *line) { mkwmp_log("%s", line); }
+
 static void use_settings(const MkwPluginApi *api) {
     if (!has_settings(api)) {
         mkwmp_log("plugin: runtime without mod settings (plugin API 1): mkwmp.toml and the MKWMP launcher only");
@@ -357,6 +365,7 @@ static void use_settings(const MkwPluginApi *api) {
         api->on_exit(game_exiting, NULL);
     else
         mkwmp_log("plugin: runtime without on_exit: the seat is freed by the server's timeout");
+    net_start(api->mod_dir, MKWMP_VERSION, infinity_log);
     g_set_up = decide_settings(api);
     if (g_native_capable) {
         // The mod's pages can change the setup in the game until it goes online (the runtime's overlay: a console has
@@ -431,7 +440,7 @@ static void classic_frame(const MkwOverlay *o, void *user) {
 static void classic_apply(void) { g_api->overlay_show(classic_frame, 1); }
 
 // npln.c: the player opened Online Play (the game's thread; never waits: the check is a job of the core's worker)
-static void online_requested(void) { update_check_once(); }
+static void online_requested(void) { mkwmp_about_check_once(); }
 
 // npln.c: the player picked Online Play (the game's thread; never waits): the toast "Playing as ...", or the overlay's
 // Online tab while online play is not set up (ui/page_online.h)
@@ -587,7 +596,6 @@ MKW_PLUGIN_EXPORT int mkw_plugin_init(const MkwPluginApi *api, uint32_t api_vers
     }
 #ifndef MKWMP_BUILTIN
     // Options > Support > Performance log: this run's slow-frame dumps only (each run names them by frame)
-    mkwmp_support_runtime();
     if (perflog_state(NULL) == 1) {
         perflog_fresh(NULL);
         mkwmp_log("plugin: Performance log is on (mkw.ini): frame timings in logs/mkw.log, slow frames in logs/perf");
@@ -603,6 +611,8 @@ MKW_PLUGIN_EXPORT int mkw_plugin_init(const MkwPluginApi *api, uint32_t api_vers
     // cannot tell, and such a runtime has no extension either).
     const MkwUiApi *ui = NULL;
     mkwmp_ui_set_plugin_api(api_version);   // Options > About says it
+    if (api->size >= offsetof(MkwPluginApi, quit) + sizeof api->quit && api->quit)
+        mkwmp_about_set_quit(api->quit);   // "Update and restart": the game ends itself, then the updater swaps
     mkwmp_page_anticheat_on_change(ac_set_enabled);   // the switch takes effect at once in the game
     g_mode = mkwmp_mode_game(mkwmp_config()->launcher_port != 0, api, &ui);
     if (g_mode == MKWMP_MODE_NATIVE && !mkwmp_ui_start(ui, MKWMP_VERSION)) {
@@ -619,13 +629,10 @@ MKW_PLUGIN_EXPORT int mkw_plugin_init(const MkwPluginApi *api, uint32_t api_vers
         mkwmp_log("overlay: off in native mode: the runtime's overlay shows the mod's Online tab and its toasts");
         mkwmp_account_set_api(api);   // Options > Account's "Go race!" in game: the menu closes onto the game
         seatd_on_seat(mkwmp_online_seat);
-        seatd_on_join(update_online_gate);   // a required update holds online play only (online/update.h, decision D6)
         // the first Online Play of the run: one check for a newer mod on the core's worker, a toast when there is one
         npln_on_online_requested(online_requested);
         // every Online Play: "Playing as ..." once online, or the overlay's Online tab while online play is not set up
         npln_on_online_click(online_click);
-        if (api->size >= offsetof(MkwPluginApi, quit) + sizeof api->quit && api->quit)
-            update_set_quit(api->quit);   // "Update and restart": the game ends itself, then the updater swaps
         friends_set_source(friendsvc_local_request);   // the service's list, not a second sign-in
         // the lobby's members and the cheat checks' flags stay in the process: Current Lobby (ui/page_lobby.h)
         roster_set_sink(mkwmp_lobby_roster);

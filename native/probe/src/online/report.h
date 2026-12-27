@@ -11,7 +11,7 @@
 #ifndef MKWMP_ONLINE_REPORT_H
 #define MKWMP_ONLINE_REPORT_H
 
-#include "../seatapi.h"
+#include "seatapi.h"
 
 #include <stddef.h>
 #include <stdint.h>

@@ -21,9 +21,9 @@
 #include "../src/online/friendsvc.h"
 #include "../src/online/friendwatch.h"
 #include "../src/online/datadir.h"
-#include "../src/plat.h"
-#include "../src/plat_http.h"
-#include "../src/seatapi.h"
+#include "plat.h"
+#include "plat_http.h"
+#include "seatapi.h"
 #include "../src/ui/discord_avatar.h"
 #include "../src/ui/page_friends.h"
 #include "../src/ui/ui.h"
@@ -252,16 +252,17 @@ static void test_service(void) {
     const char *const extra[] = {"Ana", "Bia", "Dan", "Eva"};
     for (int i = 0; i < 4; i++) assert(seatapi_register_with(g_server, extra[i], "111111", pin).status == 201);
 
-    // ---- MKWMP servers, step by step: no server, no gamertag, no consent
+    // ---- step by step: no server that can be one, nobody signed in, no consent
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
     fake_ui_setting("play_on", "mkwmp");
+    fake_ui_setting("server", "no server");
     friendsvc_set_pace(20, 100);   // a "second" is 100 ms here
     start(MKW_UI_HOST_LAUNCHER);
     WAIT((build(1), strstr(g_text, "card fr.locked")));
     EXPECT_HAS("card fr.locked \"Friends live on an MKWRecompMP server\" \"Choose a server to add friends");
     fake_ui_setting("server", g_server);
     online_core_reload();
-    WAIT((build(1), strstr(g_text, "Register your gamertag to add friends")));
+    WAIT((build(1), strstr(g_text, "Sign in to add friends")));
     assert(fake_ui_build(MKW_UI_NAV_ITEM, "options/notifications", 1, g_text, sizeof g_text) >= 1);
     WAIT((fake_ui_build(MKW_UI_NAV_ITEM, "options/notifications", 0, g_text, sizeof g_text), strstr(g_text, "row_toggle")));
     EXPECT_HAS("text dim \"Friend notifications need a server (Mods > MKWRecompMP > Options > Account).\"\n");

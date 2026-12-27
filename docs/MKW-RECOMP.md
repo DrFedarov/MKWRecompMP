@@ -13,12 +13,10 @@ inside mkw-recomp.
 
 ## 1. Before you switch: write down your gamertag and PIN
 
-Your MKWRecompMP profile is your **gamertag** and its **6-digit PIN**. The mod signs in with them; without the PIN, nobody
-can get that gamertag back.
+Your MKWRecompMP profile is your **gamertag** and its **6-digit PIN**. Without the PIN, nobody can get that gamertag back.
 
 With MKWRecompMP 2.0.0 the official server's accounts moved to **Infinity**, one account for MKWRecompMP and SpaceAnimalsMP, and they
-**started fresh**: friends have to be added again. Your old gamertag and PIN still work: the first time you enter them,
-the mod registers them again, unless someone else took the gamertag in the meantime.
+**started fresh**: friends have to be added again.
 
 Open the MKWMP launcher one last time. Its popup has **Show my gamertag and PIN**: write both down (and the server, if
 you did not play on the default one). The same card shows where your game folder is.
@@ -90,9 +88,11 @@ The mod's pages live in mkw-recomp's **new** interface, which is off by default 
 2. Open **Mods** and make sure **MKWRecompMP** is on. mkw-recomp marks it as a mod with a native plugin (a program of its
    own): it is MKWRecompMP's, the same code the launcher shipped. Restart the game if mkw-recomp asks.
 3. The start screen opens **Mods › MKWRecompMP › Options › Account** once, with Infinity's welcome:
-   - **Sign in with Discord**, or under **Other ways to sign in** the gamertag and PIN you wrote down (new players
-     pick a gamertag there);
-   - confirm you are 18 or older and accept the privacy policy.
+   - **sign in with Discord**: the page shows a code and opens Infinity's site, where new players pick a gamertag and
+     old ones find theirs. Started from the Infinity Launcher, or after an earlier version of the mod, you're signed in
+     already;
+   - on a server with accounts of its own (**Advanced** has the server list), use the gamertag and PIN you have there, or
+     make them there.
 
 Everything is under **Mods › MKWRecompMP › Options** afterwards: Account (with the servers and privacy), Voice & Camera,
 Notifications, Anti-cheat, About. Friends are on the home screen (the dock, and **Y**).
@@ -128,9 +128,11 @@ folder gone. On Windows, also remove the launcher's shortcuts (Start menu, deskt
 - **"MKWRecompMP does not support MKW X yet"**: play game version 1.9.0 or 1.8.0 online; a newer version needs
   a newer mod release.
 - **No Options or Online pages**: the classic interface is on. Switch to **New (preview)** (step 4).
-- **Wrong PIN**: check the gamertag and the PIN. At Infinity, one gamertag and PIN work on every server and game that
-  uses it, the official MKWRecompMP and SpaceAnimalsMP servers included. A community server with its own accounts has its own
-  gamertags: the PIN you got there works only there.
+- **Wrong PIN**: only a community server with its own accounts asks for one, and the PIN you got there works only there.
+  Your Infinity account works on every server and game that uses it, the official MKWRecompMP and SpaceAnimalsMP servers
+  included.
+- **"A part of the mod is missing"**: `infinity.dll` (Linux: `libinfinity.so`) is not in `mods/mkwmp`. Install the mod's
+  zip again; an antivirus may have taken the file away.
 - **A gamertag you haven't used for long**: it expires after 365 days at Infinity, or 30 days on a server with its own
   accounts (its host can change that). It comes back with its PIN, unless someone else registered it.
 - Anything else: open an [issue](https://github.com/InfinityMP/MKWRecompMP/issues) with `mods/mkwmp/mkwmp.log` and mkw-recomp's

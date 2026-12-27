@@ -10,9 +10,11 @@
 
 #include "../online/core.h"
 #include "../online/friendsvc.h"
-#include "../plat.h"
+#include "../online/net.h"        // net_is_playing: friends can be invited to where the player is
+#include "plat.h"
 #include "discord_avatar.h"
 #include "discord_link.h"
+#include "page_community.h"   // mkwmp_discord_required
 
 #include <stdio.h>
 #include <string.h>
@@ -21,10 +23,11 @@
 
 // ---- strings: English, one table per page (the menu language comes from strings.h)
 static const struct {
-    const char *title, *reading, *summary, *add, *add_hint, *add_button, *asking, *loading, *on_server, *empty, *register_first,
+    const char *title, *reading, *summary, *add, *add_hint, *add_button, *asking, *loading, *on_server, *empty, *register_first, *sign_in_first,
         *no_consent, *locked_title, *locked_text, *name_rule, *requests, *friends, *sent, *wants, *request_sent, *playing,
         *online, *offline, *accept, *decline, *cancel, *remove, *remove_again, *more, *in_game, *playing_other, *playing_game;
-    const char *note[6];     // FRIENDS_NOW ... FRIENDS_REMOVED by FriendsNote
+    const char *note[7];     // FRIENDS_NOW ... FRIENDS_INVITED by FriendsNote
+    const char *invitations, *join, *invite, *dismiss;   // Infinity's
     const char *error[15];   // from FRIENDS_E_FIRST (FRIENDS_E_DISCORD_REQUIRED: mkwmp_discord_link_text)
 } kFriendsEn = {
     .title = K("friends.title", "Friends"),
@@ -37,6 +40,7 @@ static const struct {
     .loading = K("friends.loading", "Loading your friends..."),
     .on_server = K("friends.on_server", "Friends are kept on the server, and are your friends in the game."),
     .empty = K("friends.empty", "No friends yet. Add someone by their gamertag above."),
+    .sign_in_first = K("friends.sign_in_first", "Sign in to add friends (Mods > MKWRecompMP > Options > Account)."),
     .register_first = K("friends.register_first", "Register your gamertag to add friends (Mods > MKWRecompMP > Options > Account)."),
     .no_consent = K("friends.no_consent", "Accept the server's privacy policy to see your friends (Mods > MKWRecompMP > Options > Account)."),
     .locked_title = K("friends.locked_title", "Friends live on an MKWRecompMP server"),
@@ -60,7 +64,11 @@ static const struct {
     .playing_other = K("friends.playing_other", "Playing"),
     .playing_game = K("friends.playing_game", "Playing %s"),
     .note = {"", K("friends.note.1", "You and %s are friends now."), K("friends.note.2", "Request sent to %s."), K("friends.note.3", "Request from %s declined."), K("friends.note.4", "Request to %s cancelled."),
-             K("friends.note.5", "%s removed from your friends.")},
+             K("friends.note.5", "%s removed from your friends."), K("friends.note.6", "%s is invited to where you play.")},
+    .invitations = K("friends.invitations", "Invitations"),
+    .join = K("friends.join", "Join"),
+    .invite = K("friends.invite", "Invite"),
+    .dismiss = K("friends.dismiss", "Dismiss"),
     .error = {K("friends.error.0", "Can't reach the server right now."), K("friends.error.1", "3-16 letters, digits, - or _ (no spaces)"),
               K("friends.error.2", "Nobody has that gamertag on this server."), K("friends.error.3", "That is your own gamertag."), K("friends.error.4", "You are friends already."),
               K("friends.error.5", "You already asked them. They have to accept."), K("friends.error.6", "The list is full: 100 friends, 50 requests waiting."),
@@ -153,9 +161,10 @@ static const char *state_text(const SeatApiFriend *f, char *out, size_t cap) {
 
 static void note_text(const FriendsvcView *v, char *out, size_t cap) {
     out[0] = 0;
-    if (v->note > FRIENDS_NOTE_NONE && v->note <= FRIENDS_REMOVED) snprintf(out, cap, kFriends.note[v->note], v->note_name);
+    if (v->note > FRIENDS_NOTE_NONE && v->note <= FRIENDS_INVITED) snprintf(out, cap, kFriends.note[v->note], v->note_name);
     else if (v->note == FRIENDS_E_RATE_LIMITED) snprintf(out, cap, kFriends.error[v->note - FRIENDS_E_FIRST], (v->note_seconds + 59) / 60 > 0 ? (v->note_seconds + 59) / 60 : 1);
     else if (v->note == FRIENDS_E_REFUSED) snprintf(out, cap, kFriends.error[v->note - FRIENDS_E_FIRST], v->note_detail);
+    else if (v->note == FRIENDS_E_TOLD) snprintf(out, cap, "%s", v->note_detail);
     else if (v->note == FRIENDS_E_DISCORD_REQUIRED) snprintf(out, cap, "%s", mkwmp_discord_link_text());
     else if (v->note >= FRIENDS_E_FIRST && v->note < FRIENDS_E_REFUSED) snprintf(out, cap, "%s", kFriends.error[v->note - FRIENDS_E_FIRST]);
 }
@@ -179,7 +188,7 @@ static void build_mkwmp(const MkwUiBuilder *b, int drawer) {
     }
     if (V.state == FRIENDSVC_NO_ACCOUNT) {
         if (!s.server[0]) b->card(b, "fr.locked", kFriends.locked_title, kFriends.locked_text, &lock, MKW_UI_TONE_NORMAL);
-        else b->text(b, MKW_UI_TONE_NORMAL, kFriends.register_first);
+        else b->text(b, MKW_UI_TONE_NORMAL, s.infinity ? kFriends.sign_in_first : kFriends.register_first);
         return;
     }
     if (V.state == FRIENDSVC_NO_CONSENT) {
@@ -190,6 +199,22 @@ static void build_mkwmp(const MkwUiBuilder *b, int drawer) {
         snprintf(line, sizeof line, kFriends.summary, V.online, V.list.nfriends);
         b->text(b, MKW_UI_TONE_DIM, line);
     }
+
+    if (V.ninvites > 0) {
+        const char *const kInvite[] = {kFriends.join, kFriends.dismiss};
+        b->section(b, kFriends.invitations);
+        b->list_begin(b, "fr.inv", NULL);
+        for (int i = 0; i < V.ninvites; i++) {
+            char key[80];
+            snprintf(key, sizeof key, "inv.%s", V.invites[i].id);
+            int pressed = ui_person_item(b, key, V.invites[i].from, V.invites[i].from, V.invites[i].text, 0, MKW_UI_TONE_INFO, kInvite, 2);
+            if (pressed == 2) friendsvc_join(V.invites[i].id);
+            else if (pressed == 3) friendsvc_invite_dismiss(V.invites[i].id);
+        }
+        b->list_end(b);
+    }
+    int note_bad = 0;   // of the server that was asked for a friend (net_choose)
+    if (net_note(line, sizeof line, &note_bad)) b->text(b, note_bad ? MKW_UI_TONE_ERROR : MKW_UI_TONE_INFO, line);
 
     // add by gamertag
     if (b->row_text(b, "fr.add", kFriends.add, kFriends.add_hint, P.add, SEATAPI_NAME_MAX + 1, 0) |
@@ -219,7 +244,7 @@ static void build_mkwmp(const MkwUiBuilder *b, int drawer) {
     else if (P.local == LOCAL_NAME_RULE) b->text(b, MKW_UI_TONE_ERROR, kFriends.name_rule);
     else if (line[0]) b->text(b, friends_note_failed(V.note) ? MKW_UI_TONE_ERROR : MKW_UI_TONE_OK, line);
     else if (!V.loaded) b->busy(b, kFriends.loading);
-    else b->text(b, MKW_UI_TONE_DIM, kFriends.on_server);
+    else if (!V.infinity) b->text(b, MKW_UI_TONE_DIM, kFriends.on_server);
     if (!V.loaded) return;
 
     const SeatApiFriends *l = &V.list;
@@ -244,10 +269,15 @@ static void build_mkwmp(const MkwUiBuilder *b, int drawer) {
             char key[48], state[160];
             snprintf(id, sizeof id, "fr.f.%s", l->friends[i].name);
             snprintf(key, sizeof key, "rm:%s", l->friends[i].name);
-            const char *actions[1] = {!strcmp(P.confirm, key) ? kFriends.remove_again : kFriends.remove};
-            if (ui_person_item(b, id, l->friends[i].name, l->friends[i].name, state_text(&l->friends[i], state, sizeof state), discord_avatar_texture(l->friends[i].avatar_url), friend_tone(!strcmp(l->friends[i].state, "offline")), actions, 1) == 2 &&
-                confirmed(key))
-                friendsvc_act(FRIENDS_REMOVE, l->friends[i].name);
+            const char *actions[3];
+            int n = 0, join = 0, invite = 0;
+            if (V.infinity && V.join[i][0]) actions[n++] = kFriends.join, join = n + 1;
+            if (V.infinity && net_is_playing() && strcmp(l->friends[i].state, "offline")) actions[n++] = kFriends.invite, invite = n + 1;
+            actions[n++] = !strcmp(P.confirm, key) ? kFriends.remove_again : kFriends.remove;
+            const int pressed = ui_person_item(b, id, l->friends[i].name, l->friends[i].name, state_text(&l->friends[i], state, sizeof state), discord_avatar_texture(l->friends[i].avatar_url), friend_tone(!strcmp(l->friends[i].state, "offline")), actions, n);
+            if (join && pressed == join) friendsvc_join(V.join[i]);
+            else if (invite && pressed == invite) friendsvc_act(FRIENDS_INVITE, l->friends[i].name);
+            else if (pressed == n + 1 && confirmed(key)) friendsvc_act(FRIENDS_REMOVE, l->friends[i].name);
         }
         b->list_end(b);
         more_line(b, l->nfriends, SHOWN_FRIENDS);
@@ -275,6 +305,7 @@ static void build_friends(const MkwUiBuilder *b, void *user) {
     if (b->opened) {
         page_reset();
         friendsvc_note_clear();
+        net_note_set(NULL, 0);
         friendsvc_wake();   // the account may have changed in Options since
     }
     if (!drawer) b->section(b, kFriends.title);   // a drawer's header says it

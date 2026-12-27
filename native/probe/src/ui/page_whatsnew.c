@@ -6,7 +6,7 @@
 
 #include "ui.h"
 
-#include "../plat.h"
+#include "plat.h"
 
 #include <stdio.h>
 #include <stdlib.h>

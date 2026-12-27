@@ -10,7 +10,7 @@
 #include "../online/core.h"
 #include "../online/friendsvc.h"
 #include "../online/voicedev.h"
-#include "../plat.h"
+#include "plat.h"
 #include "canvas.h"
 #include "page_camera_test.h"
 #include "page_lobby.h"

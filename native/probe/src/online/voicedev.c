@@ -4,10 +4,10 @@
 #include "voicedev.h"
 
 #include "../../../voice/src/mkwmp_voice.h"
-#include "../plat.h"
-#include "../seatapi.h"
+#include "../libnames.h"
+#include "plat.h"
+#include "seatapi.h"
 #include "../uuid5.h"
-#include "account.h"
 #include "core.h"
 
 #include <stdio.h>
@@ -76,18 +76,18 @@ static int load(void) {
         char path[1200];
         if (dir[0]) {
             size_t n = strlen(dir);
-            snprintf(path, sizeof path, "%s%s%s", dir, dir[n - 1] == '/' || dir[n - 1] == '\\' ? "" : "/", PLAT_VOICE_LIB);
-        } else if (!plat_home_path(path, sizeof path, PLAT_VOICE_LIB)) {
+            snprintf(path, sizeof path, "%s%s%s", dir, dir[n - 1] == '/' || dir[n - 1] == '\\' ? "" : "/", MKWMP_VOICE_LIB);
+        } else if (!plat_home_path(path, sizeof path, MKWMP_VOICE_LIB)) {
             return 0;
         }
         void *m = plat_dl_open(path);
         if (!m) {
-            online_core_log("voice: %s not found (error %lu): no device lists or tests", PLAT_VOICE_LIB, plat_last_error());
+            online_core_log("voice: %s not found (error %lu): no device lists or tests", MKWMP_VOICE_LIB, plat_last_error());
             return 0;
         }
         mkwmp_voice_abi_fn abi = (mkwmp_voice_abi_fn)plat_dl_sym(m, "mkwmp_voice_abi");
         if (!abi || abi() != MKWMP_VOICE_ABI) {
-            online_core_log("voice: %s has ABI %d, want %d: no device lists or tests", PLAT_VOICE_LIB, abi ? abi() : -1, MKWMP_VOICE_ABI);
+            online_core_log("voice: %s has ABI %d, want %d: no device lists or tests", MKWMP_VOICE_LIB, abi ? abi() : -1, MKWMP_VOICE_ABI);
             plat_dl_close(m);
             return 0;
         }
@@ -106,7 +106,7 @@ static int load(void) {
         SYM(status, "mkwmp_voice_status");
 #undef SYM
         if (!fns.devices_json) {
-            online_core_log("voice: %s lacks mkwmp_voice_devices_json: no device lists or tests", PLAT_VOICE_LIB);
+            online_core_log("voice: %s lacks mkwmp_voice_devices_json: no device lists or tests", MKWMP_VOICE_LIB);
             plat_dl_close(m);
             return 0;
         }
@@ -444,9 +444,6 @@ static void job_mutes_write(void *arg) {
 
 static void job_mutes_forget(void *arg) {
     (void)arg;
-    OnlineSnapshot s;
-    online_core_snapshot(&s);
-    if (s.acct.result != ACCOUNT_DELETED) return;   // the server refused, or could not be reached: everything stays
     plat_lock(&g_lock);
     S.n_mutes = 0;
     plat_unlock(&g_lock);

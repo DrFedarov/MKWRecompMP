@@ -12,7 +12,7 @@
 //     refusals), fed as rosterhook.c and achook.c feed them in native mode.
 // Nothing here talks to a real server, and every file is under the folder given.
 #undef NDEBUG
-#include "../src/plat_http.h"
+#include "plat_http.h"
 #include "fake_ui.h"
 
 #include "../src/online/core.h"
@@ -21,7 +21,7 @@
 #include "../src/online/datadir.h"
 #include "../src/online/races_cleanup.h"
 #include "../src/online/report.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/ui/page_lobby.h"
 #include "../src/ui/ui.h"
 
@@ -391,7 +391,7 @@ static void test_pages(void) {
     EXPECT_TEXT(g_text, "section \"Current Lobby\"\n"
                         "text dim \"You're not in an online lobby. While you play online, the players in your lobby are listed here.\"\n");
     PAGE("report", 1);
-    HAS("text warn \"Register your gamertag and accept the server's privacy policy to report a player");
+    HAS("text normal \"Tell Infinity's team on Discord who it was and what happened.\"\nbutton rp.discord");
     PAGE("player", 1);
     HAS("section \"Player\"\n");
     // a lobby there: named as the server's, and nobody can be reported to its host without a gamertag

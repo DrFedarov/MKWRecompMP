@@ -1,4 +1,4 @@
-"""Write and sign SHA256SUMS (the mod's updater, native/probe/src/updater/, checks it).
+"""Write and sign SHA256SUMS (the mod's updater, infinity-sdk/parts/updater/, checks it).
 
     python tools/release/sign_sums.py <version> <release key file> <asset>...
 

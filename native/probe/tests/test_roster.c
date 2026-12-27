@@ -16,7 +16,7 @@
 #include "../src/guesthook.h"
 #include "../src/launcher.h"
 #include "../src/log.h"
-#include "../src/plat.h"
+#include "plat.h"
 #include "../src/roster.h"
 #include "../src/rosterhook.h"
 

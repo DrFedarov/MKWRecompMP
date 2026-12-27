@@ -1,9 +1,5 @@
 // What the game's NAT check got (natcheck.c), without sockets: the clock and the datagrams are the test's.
-//
-//   $zig = "C:\Users\alcmo\tools\zig-x86_64-windows-0.15.2\zig.exe"; $s = "native\probe\src"; $n = "npln\mod-core\src"
-//   & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -I$n -o scratch\test_natcheck.exe `
-//       native\probe\tests\test_natcheck.c $s\natcheck.c
-//   scratch\test_natcheck.exe
+// Built and run by build_plugin.py --test-ui.
 #undef NDEBUG   // -O2 defines it: the checks are asserts
 #include "../src/natcheck.h"
 
@@ -34,6 +30,19 @@ int main(void) {
     NatRun r;
     char line[480];
     assert(!natcheck_take(1000, &r));
+
+    // where the probes go: the port the server names, 10025 when it names none or nonsense
+    assert(natcheck_port() == 10025);
+    natcheck_set_port(20025);
+    assert(natcheck_port() == 20025);
+    natcheck_set_port(65536);
+    assert(natcheck_port() == 10025);
+    natcheck_set_port(65535);
+    assert(natcheck_port() == 65535);
+    natcheck_set_port(-1);
+    assert(natcheck_port() == 10025);
+    natcheck_set_port(0);
+    assert(natcheck_port() == 10025);
 
     // no reply at all: the error ends the check, and the network is to blame
     uint64_t t = join(10000, 0);

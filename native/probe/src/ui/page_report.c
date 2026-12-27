@@ -7,8 +7,8 @@
 // reason, and sends it or not.
 #include "page_lobby.h"
 #include "account_text.h"
+#include "page_community.h"   // MKWMP_COMMUNITY_URL
 
-#include "../online/account.h"
 #include "../online/core.h"
 #include "../online/report.h"
 
@@ -119,14 +119,21 @@ static void build_report(const MkwUiBuilder *b, void *user) {
         b->busy(b, kReport.checking);
         return;
     }
-    if (!s.server[0] || !s.name[0] || !s.has_pin || !s.consent) {   // registered and the policy accepted: the server may be asked
+    if (!s.infinity && (!s.server[0] || !s.name[0] || !s.has_pin || !s.consent)) {   // registered and the policy accepted: the server may be asked
         b->text(b, MKW_UI_TONE_WARN, kReport.gate);
         return;
     }
     if (b->opened) {
         if (!P.filled) memset(&P, 0, sizeof P), report_note_clear();
         P.filled = 0;
-        report_refresh();
+        if (!s.infinity) report_refresh();
+    }
+    if (s.infinity) {   // the SDK sends no reports of players: its team is told on Discord, with what the player reads here
+        b->text(b, MKW_UI_TONE_NORMAL, TR("report.infinity", "Tell Infinity's team on Discord who it was and what happened."));
+        if (P.name[0]) b->card(b, "rp.about", P.name, P.details, NULL, MKW_UI_TONE_NORMAL);
+        if (P.more[0]) b->text(b, MKW_UI_TONE_DIM, P.more);
+        if (b->button(b, "rp.discord", TR("community.join", "Join the Discord server"), MKW_UI_BUTTON_PRIMARY)) ui_open_url(MKWMP_COMMUNITY_URL);
+        return;
     }
     report_view(&v);
     note_text(&v, note, sizeof note);

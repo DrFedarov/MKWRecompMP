@@ -7,11 +7,10 @@
 #include "ui.h"
 
 #include "strings.h"
-#include "../online/account.h"   // account_migrate_retired
 #include "../online/core.h"
 #include "../online/datadir.h"   // mkwmp_forget_nextendo_register
-#include "../online/servers.h"
-#include "../plat.h"
+#include "../online/net.h"
+#include "plat.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -285,7 +284,9 @@ static void leave(void) { plat_store(&g_busy, 0); }
 // is registered: home items and tabs, then the pages with their entries. Nothing when the UI does not run.
 static void stop_now(const char *why) {
     if (!mkwmp_ui_running()) return;
+    const int start_screen = mkwmp_ui_host() == MKW_UI_HOST_LAUNCHER;
     online_core_stop();
+    if (start_screen) net_stop();   // in the game the seat needs it until the game ends (backend_plugin.c)
     plat_lock(&g_lock);
     const MkwUiApi *ui = g_ui;
     int n = 0;
@@ -321,14 +322,6 @@ void mkwmp_ui_stop(void) {
     leave();
 }
 
-// A server can name an Identity Provider the settings do not have yet (a mod updated from one that knew none): asked
-// once at each start, on the worker.
-static void job_follow(void *arg) {
-    (void)arg;
-    servers_follow();
-    account_consent_sync(0);   // behind it: a new privacy policy has to be accepted again
-}
-
 int mkwmp_ui_start(const MkwUiApi *ui, const char *version) {
     if (!mkwmp_ui_table_ok(ui) || !enter()) return 0;
     plat_lock_shared(&g_lock);
@@ -354,11 +347,11 @@ int mkwmp_ui_start(const MkwUiApi *ui, const char *version) {
             ui->on_fault(ui->ctx, on_fault, NULL);
             mkwmp_str_set_api(ui);   // the mod's catalogs, when this runtime reads them (else English)
             mkwmp_str_set_language(MKW_UI_HAS(ui, MkwUiApi, language) ? ui->language : NULL);
-            account_migrate_retired();   // before the pages' first reads: the official server's old address, rewritten once
+            net_start(ui->mod_dir, version, NULL);   // in the game it runs already
             ok = mkwmp_ui_pages_register();
             if (!ok) stop_now("the runtime refused the Options page");
             else {
-                online_core_post(job_follow, NULL);   // the pages are there: servers_on_selected is set
+                net_follow();   // whose accounts does the server take? The settings may be from before it said
                 plat_lock_shared(&g_lock);
                 int n = g_nrecords;
                 plat_unlock_shared(&g_lock);

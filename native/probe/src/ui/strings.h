@@ -15,7 +15,7 @@
 
 #include <stddef.h>
 
-#include "../unqual.h"
+#include "unqual.h"
 
 struct MkwUiApi;
 
@@ -50,6 +50,9 @@ unsigned mkwmp_str_generation(void);
 // text has none), else the English wording. Any other text comes back as it is; NULL as "". Any thread. The result is
 // the runtime's (valid until the UI closes) or the constant's.
 const char *mkwmp_str(const char *text);
+
+// The same for a key and its English that come apart: the texts of the Infinity SDK's parts, which the catalogs hold too.
+const char *mkwmp_str_tr(const char *key, const char *en) __attribute__((format_arg(2)));
 
 // dst = src (both `bytes` long, an array of const char *: a table of texts) with each pointer replaced by its text.
 void mkwmp_str_localize(void *dst, const void *src, size_t bytes);

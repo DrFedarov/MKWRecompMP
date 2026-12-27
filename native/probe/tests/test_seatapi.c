@@ -6,7 +6,7 @@
 //       native\probe\tests\test_seatapi.c $n\seatapi.c $n\plat_http_win.c $n\plat_win.c $s\log.c -lwinhttp
 //   scratch\test_seatapi.exe
 #include "../src/rtapi.h"
-#include "../src/seatapi.h"
+#include "seatapi.h"
 
 #include <stdio.h>
 #include <string.h>
