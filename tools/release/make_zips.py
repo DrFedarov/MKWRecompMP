@@ -1,4 +1,4 @@
-"""Assemble the release's two zips (run by release.sh publish).
+"""Assemble the release's two zips and Infinity's two files (run by release.sh publish and release.ps1).
 
     python tools/release/make_zips.py <version> <dir>
 
@@ -18,10 +18,14 @@ native/probe/build_plugin.py --package makes it) and the three servers release.s
     server.exe                          Windows x86-64
     LICENSE, NOTICE.md, licenses/, README.txt
 
-With SHA256SUMS and SHA256SUMS.sig (sign_sums.py over these two zips) they are the whole release: nothing loose.
+  infinity.json, infinity-texts.json    what Infinity's site and Launcher read of the game and the mod: the repository's,
+                                        checked to belong together
+
+With SHA256SUMS and SHA256SUMS.sig (sign_sums.py over these two zips) they are the whole release: nothing else.
 The same server is also the image ghcr.io/infinitymp/mkwrecompmp-server (.github/workflows/server-image.yml).
 """
 
+import hashlib
 import io
 import json
 import pathlib
@@ -31,7 +35,10 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = "mkwmp-mod-build.zip"
-MOD_LICENSES = ("mkwmp/LICENSE", "mkwmp/NOTICE.md")
+MOD_LICENSES = ("mkwmp/LICENSE", "mkwmp/NOTICE.md", "mkwmp/licenses/infinity-licenses.txt")
+# both systems' libraries (the mod's, Infinity's) and updater: a package made for one of them is no release
+MOD_FILES = ("plugin/mkwmp.dll", "plugin/mkwmp.so", "infinity.dll", "libinfinity.so", "mkwmp-voice.dll", "libmkwmp-voice.so",
+             "mkwmp-camera.dll", "libmkwmp-camera.so", "mkwmp-updater.exe", "mkwmp-updater", "mkwmp-updater.sh")
 SERVERS = {
     "server": (b"\x7fELF", 0x003E, "Linux x86_64 executable"),
     "server-aarch64": (b"\x7fELF", 0x00B7, "Linux aarch64 executable"),
@@ -95,8 +102,9 @@ def mod_zip(version, folder):
                 sys.exit(f"{WORK}: unsafe path {name!r}")
         if "mkwmp/mod.json" not in names or any(not n.startswith("mkwmp/") for n in names):
             sys.exit(f"{WORK} is not the mod's package (mkwmp/mod.json, everything under mkwmp/)")
-        if not any(n.startswith("mkwmp/plugin/") for n in names):
-            sys.exit(f"{WORK} has no mkwmp/plugin/: no plugin library was packaged")
+        missing = [n for n in MOD_FILES if f"mkwmp/{n}" not in names]
+        if missing:
+            sys.exit(f"{WORK} has no {', '.join(missing)}")
         if not set(MOD_LICENSES) <= set(names) or not any(n.startswith("mkwmp/licenses/") for n in names):
             sys.exit(f"{WORK} has no mkwmp/LICENSE, NOTICE.md and licenses/: build_plugin.py --package puts them in")
         said = json.loads(zf.read("mkwmp/mod.json")).get("version")
@@ -107,12 +115,23 @@ def mod_zip(version, folder):
     return out
 
 
+def infinity_files(folder):
+    texts = (ROOT / "infinity-texts.json").read_bytes()
+    said = json.loads((ROOT / "infinity.json").read_text(encoding="utf-8"))["texts"]
+    if said["size"] != len(texts) or said["sha256"] != hashlib.sha256(texts).hexdigest():
+        sys.exit("infinity.json names another infinity-texts.json (its size and SHA-256 under texts)")
+    for name in ("infinity.json", "infinity-texts.json"):
+        (folder / name).write_bytes((ROOT / name).read_bytes())
+        print(name)
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     version, folder = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
     print(server_zip(version, folder).name)
     print(mod_zip(version, folder).name)
+    infinity_files(folder)
 
 
 if __name__ == "__main__":

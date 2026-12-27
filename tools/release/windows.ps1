@@ -4,12 +4,13 @@
 #
 #   mkwmp-mod-build.zip    a WORKING FILE of the draft, never an asset: the mod's package as
 #                          native/probe/build_plugin.py --package lays it out (mkwmp/ with mod.json, plugin/ with both
-#                          systems' libraries, the voice and camera libraries, the updater, i18n/). make_zips.py checks
+#                          systems' libraries, Infinity's, the voice and camera libraries, the updater, i18n/). make_zips.py checks
 #                          it and publishes it as mkwmp-mod-<version>.zip; release.sh publish deletes the working file.
 #
 #   tools/release/windows.ps1 -Zig C:\tools\zig\zig.exe [-Version 1.7.0] [-Out C:\tmp\rel] [-NoUpload]
 #
-# Needs: Zig 0.15, Python, the voice library's sources (native/voice/fetch.py) and gh signed in to the repository.
+# Needs: Zig 0.15, Python, the voice library's sources (native/voice/fetch.py), for Infinity's library Rust with the
+# targets x86_64-pc-windows-msvc and x86_64-unknown-linux-gnu and cargo-zigbuild, and gh signed in to the repository.
 # -Version defaults to VERSION (the repository's root), which must be the version release.sh drafted. Nothing here
 # signs anything: the release key stays on the Mac.
 param([string]$Version, [Parameter(Mandatory)][string]$Zig, [string]$Out, [string]$Python = 'python', [switch]$NoUpload)

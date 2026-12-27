@@ -9,17 +9,20 @@
 #      notes: the top section of tools/release/notes.md, up to its first "---", which must name "MKWRecompMP <version>");
 #   3. the server: cargo zigbuild of the crate mkwmp (bin `server`) for Linux (x86_64-unknown-linux-musl and
 #      aarch64-unknown-linux-musl, static) and Windows (x86_64-pc-windows-gnu);
-#   4. the mod: tools/release/windows.ps1 -NoUpload (voice, camera, the plugin for both systems, the package);
-#   5. make_zips.py: mkwmp-server-<version>.zip and mkwmp-mod-<version>.zip; sign_sums.py: SHA256SUMS and
+#   4. the mod: tools/release/windows.ps1 -NoUpload (voice, camera, the plugin and Infinity's library for both systems,
+#      the package);
+#   5. make_zips.py: mkwmp-server-<version>.zip and mkwmp-mod-<version>.zip, and infinity.json and infinity-texts.json
+#      beside them (the repository's: what Infinity's site and Launcher read); sign_sums.py: SHA256SUMS and
 #      SHA256SUMS.sig over the two, with the release key (MKWMP_RELEASE_KEY, default ~/.mkwmp/release-ed25519.key:
 #      never in a repository, never printed);
-#   -DryRun stops here and lists the four files. Otherwise:
-#   6. upload; the draft must then hold exactly those four assets, or nothing is published;
+#   -DryRun stops here and lists the six files. Otherwise:
+#   6. upload; the draft must then hold exactly those six assets, or nothing is published;
 #   7. publish (a test version as a prerelease, and an error if GitHub's "Latest" is the test version afterwards).
 #
-# Needs: Rust stable with the three targets (rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-windows-gnu),
+# Needs: Rust stable with five targets (rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+# x86_64-pc-windows-gnu for the server, x86_64-pc-windows-msvc x86_64-unknown-linux-gnu for Infinity's library),
 # cargo-zigbuild, Zig 0.15, Python 3 with the `cryptography` package, the voice library's sources
-# (native/voice/fetch.py), and gh signed in to the repository.
+# (native/voice/fetch.py), the submodules (git submodule update --init), and gh signed in to the repository.
 param([Parameter(Mandatory)][string]$Zig, [string]$Python = 'python', [string]$Out, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -33,7 +36,7 @@ $key = if ($env:MKWMP_RELEASE_KEY) { $env:MKWMP_RELEASE_KEY } else { Join-Path $
 if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { throw "no release key at $key (set MKWMP_RELEASE_KEY)" }
 if (-not $Out) { $Out = Join-Path ([IO.Path]::GetTempPath()) "mkwmp-release-$version" }
 $zips = "mkwmp-server-$version.zip", "mkwmp-mod-$version.zip"
-$want = @($zips + 'SHA256SUMS', 'SHA256SUMS.sig' | Sort-Object)
+$want = @($zips + 'SHA256SUMS', 'SHA256SUMS.sig', 'infinity.json', 'infinity-texts.json' | Sort-Object)
 
 function Invoke-Native([string]$what, [scriptblock]$run) {
     & $run
@@ -92,11 +95,11 @@ if ($DryRun) {
     return
 }
 
-# 6. upload, then exactly the four assets
+# 6. upload, then exactly the six assets
 Invoke-Native 'gh release upload' { gh release upload $tag --clobber @files }
 $have = @(gh release view $tag --json assets --jq '.assets[].name' | Sort-Object)
 if (($have -join "`n") -ne ($want -join "`n")) {
-    throw "the draft $tag holds:`n$($have -join "`n")`nnot the four assets:`n$($want -join "`n")`ndelete the others, then run this again"
+    throw "the draft $tag holds:`n$($have -join "`n")`nnot the six assets:`n$($want -join "`n")`ndelete the others, then run this again"
 }
 
 # 7. publish

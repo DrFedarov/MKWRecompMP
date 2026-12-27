@@ -12,15 +12,17 @@ tag. The detail is in the header of each script.
    `---`), never the older versions below it. The notes say what this version changes: no line on how old versions
    update. Commit and push.
 2. `tools/release/release.ps1 -Zig <zig.exe> -DryRun`: builds the server (Linux x86-64, Linux aarch64, and Windows) and the mod (with voice
-   chat and the camera, for Windows and Linux), makes the two zips and signs `SHA256SUMS`; creates the draft when
+   chat, the camera and Infinity's library, for Windows and Linux), makes the two zips and signs `SHA256SUMS`; creates the draft when
    there is none. Nothing is uploaded.
-3. `tools/release/release.ps1 -Zig <zig.exe>`: the same, then uploads, checks the four assets and publishes.
+3. `tools/release/release.ps1 -Zig <zig.exe>`: the same, then uploads, checks the six assets and publishes.
 
 The release key is `~/.mkwmp/release-ed25519.key` on this PC (or `MKWMP_RELEASE_KEY`): never in a repository, never
 printed. `windows.ps1` alone builds the mod package; `release.sh` works on Linux and macOS (and `tools/release/release.sh server [aarch64|x86_64|windows]` builds the server binaries locally).
 
-The release holds exactly four assets: `mkwmp-mod-<version>.zip`, `mkwmp-server-<version>.zip`, `SHA256SUMS` and
-`SHA256SUMS.sig` (`# mkwmp <version>` in the signed list, signed with the release key). The mod zip carries
+The release holds exactly six assets: `mkwmp-mod-<version>.zip`, `mkwmp-server-<version>.zip`, `SHA256SUMS`,
+`SHA256SUMS.sig` (`# mkwmp <version>` in the signed list, signed with the release key), and the repository's
+`infinity.json` and `infinity-texts.json`, which Infinity's site and Launcher read (`infinity.json` names the other by
+its size and SHA-256: `make_zips.py` checks it). The mod zip carries
 `LICENSE`, `NOTICE.md` and `licenses/` too (`make_zips.py` refuses one without them).
 
 ## Stable release: `X.Y.Z`
@@ -37,7 +39,7 @@ The same four steps with a version like `1.7.1-rc.1`. The scripts then, by thems
   GitHub's "Latest" is the test version afterwards;
 - refuse any other suffix (`-beta.1`, `-rc1`, `-rc.01`): only `-rc.N` is a test version.
 
-Everything else is the same: the same four assets, the same release key. The mod's updater verifies a test version
+Everything else is the same: the same six assets, the same release key. The mod's updater verifies a test version
 exactly as it verifies a stable one.
 
 Who gets it: mods whose **Options › About › Update channel** is **Alpha** (the mod setting `update_channel = alpha`),

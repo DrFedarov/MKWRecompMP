@@ -12,18 +12,19 @@
 #   -> mkwmp-mod-build.zip)
 #   tools/release/release.sh publish  download the working file, build the two zips (make_zips.py), write and sign
 #                                     SHA256SUMS over them, upload, delete the working file, check that the release
-#                                     holds exactly its four assets, publish (a test version, -rc.N, as a GitHub
+#                                     holds exactly its six assets, publish (a test version, -rc.N, as a GitHub
 #                                     PRERELEASE that is never "Latest": see "Test versions" below)
 #   tools/release/release.sh publish --dry-run
 #                                     the same up to the upload, nothing uploaded, deleted or published: lists the
 #                                     assets the release would have
 #
-# The release, from 1.7.0, is exactly four assets (the MKWMP launcher was retired in 1.6.5 and is no longer built):
+# The release, from 1.7.0, is these files, six in all (the MKWMP launcher was retired in 1.6.5 and is no longer built):
 #   mkwmp-mod-<version>.zip           the mod for mkw-recomp's mods/ folder (docs/MKW-RECOMP.md), what players install
 #                                     and what the mod's own updater takes
 #   mkwmp-server-<version>.zip        the server: server (Linux x86-64, static), server-aarch64 (Linux aarch64, static),
 #                                     server.exe (Windows)
 #   SHA256SUMS, SHA256SUMS.sig        the two zips' hashes, "# mkwmp <version>", signed with the release key
+#   infinity.json, infinity-texts.json   the repository's: what Infinity's site and Launcher read of the mod
 #
 # <version> is VERSION's (the repository's root); the tag is v<version>. rust/Cargo.toml's version follows it when the
 # server changed, set before draft.
@@ -50,7 +51,8 @@ fi
 out="rust/target/release-assets/$tag"
 zips="mkwmp-server-$version.zip mkwmp-mod-$version.zip"
 # Everything the published release holds, sorted as `sort` sorts it.
-want="$(printf '%s\n' $zips SHA256SUMS SHA256SUMS.sig | sort)"
+files="$zips SHA256SUMS SHA256SUMS.sig infinity.json infinity-texts.json"
+want="$(printf '%s\n' $files | sort)"
 # Uploaded by Windows for make_zips.py only: deleted before publishing, so never an asset nor in SHA256SUMS.
 work="mkwmp-mod-build.zip"
 
@@ -122,14 +124,14 @@ publish)
   (cd "$out/dl" && python3 "$OLDPWD/tools/release/sign_sums.py" "$version" "$MKWMP_RELEASE_KEY" $zips)
   if [ -n "$dry" ]; then
     echo "dry run: nothing uploaded; the release $tag would hold:"
-    (cd "$out/dl" && ls -l $zips SHA256SUMS SHA256SUMS.sig)
+    (cd "$out/dl" && ls -l $files)
     exit 0
   fi
-  (cd "$out/dl" && gh release upload "$tag" --clobber $zips SHA256SUMS SHA256SUMS.sig)
-  # Exactly the four assets besides the working file, or not published (an asset an older draft left).
+  (cd "$out/dl" && gh release upload "$tag" --clobber $files)
+  # Exactly the six assets besides the working file, or not published (an asset an older draft left).
   have="$(gh api "repos/{owner}/{repo}/releases/$rel/assets" --jq '.[].name' | grep -vx "$work" | sort)"
   if [ "$have" != "$want" ]; then
-    printf 'the draft %s holds:\n%s\nnot the four assets:\n%s\ndelete the others, then run publish again\n' "$tag" "$have" "$want" >&2
+    printf 'the draft %s holds:\n%s\nnot the six assets:\n%s\ndelete the others, then run publish again\n' "$tag" "$have" "$want" >&2
     exit 1
   fi
   gh api -X DELETE "repos/{owner}/{repo}/releases/assets/$id"
