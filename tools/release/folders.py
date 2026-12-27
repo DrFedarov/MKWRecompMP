@@ -15,8 +15,9 @@ A_USERS_FOLDER = re.compile(rb"(?i:[a-z]:[\\/]{1,2}users)[\\/]{1,2}[^\\/\x00-\x1
 
 
 def rust():
-    """The same for rustc: the values of rustflags."""
-    return [f"--remap-path-prefix={HOME}=~", f"--remap-path-prefix={ROOT}=mkwmp"]
+    """The same for rustc: the values of rustflags. Cargo doesn't count a remap as another build and would take crates it
+    has from before, with the folders in them: the cfg, which nothing asks for, makes it one."""
+    return [f"--remap-path-prefix={HOME}=~", f"--remap-path-prefix={ROOT}=mkwmp", "--cfg=no_folders"]
 
 
 def refuse(what, files):

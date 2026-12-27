@@ -120,7 +120,7 @@ if (-not $Out) { $Out = Join-Path ([IO.Path]::GetTempPath()) "mkwmp-release-$ver
 if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force -Confirm:$false }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $env:PATH = (Split-Path $Zig -Parent) + [IO.Path]::PathSeparator + $env:PATH   # cargo-zigbuild runs `zig`
-$flags = ConvertTo-Json -Compress @("--remap-path-prefix=$HOME=~", "--remap-path-prefix=$repo=mkwmp")
+$flags = ConvertTo-Json -Compress @("--remap-path-prefix=$HOME=~", "--remap-path-prefix=$repo=mkwmp", '--cfg=no_folders')
 foreach ($target in 'x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl', 'x86_64-pc-windows-gnu') {
     Invoke-Native "cargo zigbuild ($target)" { cargo zigbuild --release --manifest-path rust/Cargo.toml -p mkwmp --target $target --config "target.$target.rustflags=$flags" }
 }
