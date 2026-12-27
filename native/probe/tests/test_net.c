@@ -66,6 +66,7 @@ static int is(const char *key, const char *value) {   // "": it has none
 static int s_get(const char *key, char *out, size_t cap) { return fake_ui_api()->setting_get(fake_ui_api()->ctx, key, out, cap); }
 static int s_set(const char *key, const char *value) { return fake_ui_api()->setting_set(fake_ui_api()->ctx, key, value); }
 
+#define HOME "http://localhost:9"
 #define OLD "http://old.localhost:9"                // where the official server was
 #define KEPT(field) "acct.d7d3d6c1b5ac669f." field   // where 2.0.21 has its account
 static void kept_by_2_0_21(void) {
@@ -137,6 +138,15 @@ int main(int argc, char **argv) {
         fake_ui_setting("server_typed", "http://mkwmp.localhost:9");
         fake_ui_setting("identity", identity);
         kept_by_2_0_21();
+    } else if (ROLE("home")) {   // the player's own computer, and 2.0.21 never noted who typed it
+        fake_ui_setting("server", HOME);
+        fake_ui_setting("identity", identity);
+    } else if (ROLE("handed")) {   // the Launcher wrote another server, and left the account of the one before
+        kept_by_2_0_21();
+        fake_ui_setting("server", server);
+        fake_ui_setting("pin_name", "Rafa");
+        fake_ui_setting("pin", "222222");
+        fake_ui_setting("consent18", "1");
     } else if (ROLE("moved") || ROLE("typed")) {
         fake_ui_setting("server", OLD);
         fake_ui_setting("identity", identity);
@@ -293,10 +303,25 @@ int main(int argc, char **argv) {
         WAIT(40000, is("server", server) && TOLD("Your server has changed") && strstr(g_text, line));
         assert(is("identity", identity) && go_online() && !strcmp(g_cfg.name, "Ann") && seat().state == SEAT_SEATED);
         printf("%s: on the official server of today, seated\n", role);
-    } else if (ROLE("typed")) {
+    } else if (ROLE("handed")) {   // that server would take this PIN, were it sent
+        OwnAccount a;
+        WAIT(20000, is("pin", "") && is("pin_name", "") && net_server_own(server) == 1);
+        assert(is("server", server) && !own_read(server, &a) && own_read(OLD, &a) && !strcmp(a.pin, "222222") && still_kept());
+        s_set("server", NULL);   // the game went online before there was a server; then one is chosen, and it isn't the PIN's
+        memset(&g_cfg, 0, sizeof g_cfg);
+        snprintf(g_cfg.name, sizeof g_cfg.name, "Rafa"), snprintf(g_cfg.pin, sizeof g_cfg.pin, "222222");
+        g_cfg.setting_get = s_get, g_cfg.setting_set = s_set;
+        mkwmp_config_use_direct(g_cfg.name);
+        seatd_start(&g_cfg);
+        s_set("server", server);
+        r = seat();
+        assert(r.state == SEAT_REFUSED);
+        printf("%s: the PIN of another server is not sent to this one, and stays where it belongs\n", role);
+    } else if (ROLE("home") || ROLE("typed")) {
+        const char *mine = ROLE("home") ? HOME : OLD;
         WAIT(30000, net_official(server) == 1);
         plat_sleep_ms(15000);
-        assert(is("server", OLD) && is("server_typed", OLD) && !TOLD("Your server has changed"));
+        assert(is("server", mine) && is("server_typed", ROLE("home") ? "" : OLD) && !TOLD("Your server has changed"));
         printf("%s: stayed\n", role);
     } else if (ROLE("renamed") || ROLE("wrote") || ROLE("found") || ROLE("unset")) {
         OwnAccount a;
@@ -311,14 +336,16 @@ int main(int argc, char **argv) {
         assert(own_read(server, &a) && !strcmp(a.pin, "222222"));
         assert(!own_read("http://mkwmp.localhost:9", &a) && !a.pin[0]);
         assert(go_online() && !g_cfg.infinity && !strcmp(g_cfg.name, "Rafa") && seat().state == SEAT_SEATED);
-        if (ROLE("found")) {   // signed out: it isn't signed in again by itself, and 2.0.21's stays
+        if (!ROLE("unset")) {   // signed out: gone from 2.0.21's slot too, and not signed in again by itself
             own_forget(server);
-            assert(!own_read(server, &a) && is("pin", "") && still_kept());
+            assert(!own_read(server, &a) && !own_read(OLD, &a) && is("pin_name", "") && is("pin", ""));
+            assert(is(KEPT("name"), "") && is(KEPT("pin"), "") && is(KEPT("server"), "") && is("acct.list", ""));
             own_follow(server, "");
-            assert(is("pin", "") && !own_read(OLD, &a));
+            own_select(server, "");
+            assert(is("pin", ""));
             snprintf(a.name, sizeof a.name, "Rafa"), snprintf(a.pin, sizeof a.pin, "222222"), a.consent = 1;
-            own_keep(server, &a);
-            assert(own_read(OLD, &a) && is(KEPT("out"), "") && still_kept());
+            own_keep(server, &a);   // and again in both
+            assert(is("pin", "222222") && is(KEPT("server"), server) && is(KEPT("name"), "Rafa") && is(KEPT("pin"), "222222"));
         }
         printf("%s: signed in with the account of 2.0.21, seated\n", role);
     } else if (ROLE("own")) {

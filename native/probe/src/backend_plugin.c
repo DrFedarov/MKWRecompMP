@@ -54,6 +54,7 @@
 #include "nnssl.h"
 #include "online/friendsvc.h"    // native mode: the friends list the game's own friend list reads
 #include "online/net.h"          // Infinity: who plays
+#include "online/own.h"          // whose the PIN in the settings is
 #include "overlay.h"
 #include "plat.h"
 #include "probe.h"
@@ -248,9 +249,14 @@ static int g_camera;           // use_camera ran: the camera was installed for a
 enum { SETUP_KEY_MAX = 900 };
 static void setup_key(const MkwPluginApi *api, char *out, size_t cap) {
     static const char *const keys[] = {"server", "identity", "pin_name", "pin", "consent18"};
-    char v[256] = "";
+    char v[256] = "", server[256] = "", name[64] = "";
+    api->setting_get("server", server, sizeof server);
+    api->setting_get("pin_name", name, sizeof name);
+    api->setting_get("pin", v, sizeof v);
+    const int here = own_pin_is_for(api->setting_get, server, name, v);
+    memset(v, 0, sizeof v);
     net_player(v, sizeof v);
-    size_t n = (size_t)snprintf(out, cap, "%s\x1f", v);
+    size_t n = (size_t)snprintf(out, cap, "%s\x1f%d\x1f", v, here);
     for (size_t i = 0; i < sizeof keys / sizeof keys[0] && n + 1 < cap; i++) {
         v[0] = 0;
         api->setting_get(keys[i], v, sizeof v);
@@ -268,6 +274,11 @@ static int decide_settings(const MkwPluginApi *api) {
     api->setting_get("pin", pin, sizeof pin);
     api->setting_get("pin_name", pin_name, sizeof pin_name);
     api->setting_get("identity", identity, sizeof identity);
+    if (!identity[0] && !own_pin_is_for(api->setting_get, server, pin_name, pin)) {   // the Launcher changed the server alone
+        mkwmp_log("plugin: the account in the settings is another server's: it is not used on this one");
+        pin_name[0] = 0;
+        memset(pin, 0, sizeof pin);
+    }
     // The player's Infinity account; or, on a server that keeps accounts of its own, the one the settings hold for it
     int infinity = net_plays_with_infinity(identity, pin_name), ready;
     if (infinity) ready = net_player_wait(pin_name, sizeof pin_name, 1000);

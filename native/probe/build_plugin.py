@@ -79,7 +79,7 @@ NATIVE_UI = ["online/core.c", "ui/ui.c", "ui/pages.c"]
 # M1, the account: Infinity through its SDK (online/net.c), a server's own accounts (online/own.c), Options > Account with
 # the server's list in its Advanced part (its hero banner: ui/account_hero.c) and the account's lines for the other pages
 # (ui/account_text.c)
-NATIVE_UI = NATIVE_UI + ["online/net.c", "online/own.c", "ui/page_account.c", "ui/account_hero.c", "ui/account_text.c", "ui/discord_link.c"]
+NATIVE_UI = NATIVE_UI + ["online/net.c", "online/own.c", "online/shared.c", "ui/page_account.c", "ui/account_hero.c", "ui/account_text.c", "ui/discord_link.c"]
 # the SDK's parts, beside its library: Infinity's account page, the updates, the bug report (infinity-sdk/parts)
 SDK_PARTS = [s for part in ("page", "update", "report") for s in parts.PARTS[part]]
 NATIVE_UI = NATIVE_UI + SDK_PARTS

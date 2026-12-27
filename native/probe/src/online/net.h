@@ -50,10 +50,15 @@ int net_servers(NetServer *out, int cap, int *failed);   // the official ones fi
 int net_official(const char *address);
 // No server's address is in the mod. A player without one gets the official one of the list: of those that answer, the
 // nearest; the setting `server` keeps it, so the next start needs no list. A server kept there stays while it answers. One
-// that doesn't, isn't in the list and wasn't typed in by the player gives way to the official one. Until there is one the
+// that doesn't, isn't in the list, wasn't typed in by the player and isn't in their own network gives way to the official one. Until there is one the
 // list is read again and again.
 // Why there is no server to play on, in words for the player; NULL: one is being looked for, or there is no library.
 const char *net_no_server(void);
+// How long after the tries-th time (0: the first) the list is asked for again: 15 s, twice as long each time, 2 minutes at
+// most, and by chance (any number) a little more, so that the players of an outage don't all come back at once.
+uint32_t net_retry_ms(int tries, uint32_t chance);
+// 1: an address of the player's own computer or network. Infinity never lists one, and it is never replaced by itself.
+int net_private(const char *base);
 // For the game without the mod's pages (seatd.c), nothing waits: 1 and the official server, when there is one.
 int net_first(char *out, size_t cap);
 // The player wants to play there: the server is asked who it is, then taken. How it went is net_note's. typed: the player

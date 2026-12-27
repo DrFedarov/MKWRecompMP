@@ -16,13 +16,22 @@ typedef struct OwnAccount {
 } OwnAccount;
 // The player's account on this server, never another server's or Infinity's. 1 with a name.
 int own_read(const char *server, OwnAccount *out);
+// The name and PIN in use (pin_name, pin) were made for one server, and only the setting `server` says which: another program,
+// as the Launcher, may have changed that one alone. 1: they are this server's ("": the official one's, still to be found).
+// 0: they are kept for another server, and never go to this one. get reads a setting; any thread.
+typedef int (*OwnGet)(const char *key, char *out, size_t cap);
+int own_pin_is_for(OwnGet get, const char *server, const char *name, const char *pin);
+// Puts that right in the settings, and notes whose the account in use is. The core's worker.
+void own_settle(void);
 // server is the one in use from now on; identity: whose accounts it takes ("": its own). An account that a version before
 // 2.1.0 kept for the official server is found again, whatever that server's address is now.
 void own_select(const char *server, const char *identity);
 void own_follow(const char *server, const char *identity);   // the same, if server still is the one in use
 void own_policy_changed(const char *server);   // what the player accepted is out of date: they are asked again
 void own_keep(const char *server, const OwnAccount *account);
-void own_forget(const char *server);    // signed out here; the account stays on the server
+// Signed out here: that gamertag's name and PIN are erased wherever the settings have them for this server, so that no
+// version signs in with them again. Other gamertags' and other servers' stay, and the account stays on the server.
+void own_forget(const char *server);
 
 // For the pages: each starts a job on the core's worker, and own_view says how it goes. What went wrong: net_note.
 void own_sign_in(const char *server, const char *name, const char *pin, int create);

@@ -9,6 +9,7 @@
 #include "core.h"
 
 #include "net.h"
+#include "own.h"
 #include "plat.h"
 #include "seatapi.h"
 
@@ -162,16 +163,17 @@ static void job_reload(void *arg) {
     online_core_server(a.server, sizeof a.server);
     online_core_setting_get("identity", a.identity, sizeof a.identity);
     online_core_setting_get("pin_name", a.name, sizeof a.name);
+    online_core_setting_get("pin", pin, sizeof pin);
+    if (!a.identity[0] && !own_pin_is_for(online_core_setting_get, a.server, a.name, pin)) a.name[0] = pin[0] = 0;
     a.infinity = net_plays_with_infinity(a.identity, a.name);
     if (a.infinity) {
         a.has_pin = a.consent = net_player(a.name, sizeof a.name);
     } else {
         online_core_setting_get("consent18", consent, sizeof consent);
-        online_core_setting_get("pin", pin, sizeof pin);
         a.consent = !strcmp(consent, "1");
         a.has_pin = seatapi_pin_ok(pin);
-        memset(pin, 0, sizeof pin);
     }
+    memset(pin, 0, sizeof pin);
     online_core_edit(account_apply, &a);
 }
 

@@ -32,6 +32,7 @@ static char g_note[640], g_pass_why[256];
 static int g_note_failed;
 static NetServer g_servers[NET_SERVERS];
 static int g_nservers = -1, g_list_failed;
+static uint64_t g_looked, g_all_at;        // g_lock: when a page showed the list; when the community's servers were asked last
 static char g_kind_of[256];                // the server that said whose accounts it takes ...
 static int g_kind_own;                     // ... and what it said
 
@@ -158,8 +159,38 @@ int net_servers(NetServer *out, int cap, int *failed) {
 void net_look(void) {
     Infinity *inf = net_hold();
     if (!inf) return;
+    plat_lock(&g_lock);
+    g_looked = plat_ms();
+    plat_unlock(&g_lock);
     infinity_browse(inf);
     net_release();
+}
+
+uint32_t net_retry_ms(int tries, uint32_t chance) {
+    enum { FIRST = 15000, MOST = 120000 };
+    const uint32_t wait = tries < 3 ? FIRST << (tries < 0 ? 0 : tries) : MOST * 4 / 5;
+    return wait + chance % (wait / 4 + 1);
+}
+
+int net_private(const char *base) {
+    char host[256];
+    unsigned a, b, c, d;
+    int n = 0;
+    const char *s = strstr(base, "://");
+    s = s ? s + 3 : base;
+    if (*s == '[') {   // IPv6
+        snprintf(host, sizeof host, "%.*s", (int)strcspn(s + 1, "]"), s + 1);
+        const unsigned long first = strtoul(host, NULL, 16);
+        return !strcmp(host, "::1") || (strchr(host, ':') && host[0] != ':' && ((first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80));
+    }
+    snprintf(host, sizeof host, "%.*s", (int)strcspn(s, ":/"), s);
+    size_t len = strlen(host);
+    if (len && host[len - 1] == '.') host[--len] = 0;
+    for (char *p = host; *p; p++)
+        if (*p >= 'A' && *p <= 'Z') *p += 'a' - 'A';
+    if (sscanf(host, "%3u.%3u.%3u.%3u%n", &a, &b, &c, &d, &n) == 4 && (size_t)n == len)
+        return a == 127 || a == 10 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
+    return !strchr(host, '.') || (len > 6 && !strcmp(host + len - 6, ".local"));   // (localhost has no dot)
 }
 
 int net_official(const char *address) {
@@ -209,12 +240,19 @@ int net_first(char *out, size_t cap) {
 
 static void settle_job(void *arg);
 
-// How far the servers are: a thread of its own, as each one that is away costs its whole time.
+// How far the servers are: a thread of its own, as each one that is away costs its whole time. The official ones, as one of
+// them may be taken; the community's only for a page that shows them, once a minute at most.
 static void measure(void *arg) {
     (void)arg;
     static NetServer s[NET_SERVERS];
     int n = net_servers(s, NET_SERVERS, NULL);
+    const uint64_t t = plat_ms();
+    plat_lock(&g_lock);
+    const int all = g_looked && t - g_looked < 30000 && (!g_all_at || t - g_all_at > 60000);
+    if (all) g_all_at = t;
+    plat_unlock(&g_lock);
     for (int i = 0; i < n && i < 20 && !plat_load(&g_stop); i++) {
+        if (!s[i].official && !all) continue;
         int ms = -1;
         for (int k = 0; k < 2; k++)   // the first one connects
             if (seatapi_ping(s[i].address, 1500, &ms).status / 100 != 2) {
@@ -441,6 +479,7 @@ static int follow(const char *base) {
 static void follow_job(void *arg) {
     (void)arg;
     char base[256];
+    own_settle();
     if (online_core_server(base, sizeof base)) follow(base);
 }
 void net_follow(void) { online_core_post(follow_job, NULL); }
@@ -452,6 +491,7 @@ static void settle_job(void *arg) {
     SeatApiStatus st;
     SeatApiResult r;
     if (plat_load(&g_choosing)) return;   // the player chose, and is next
+    own_settle();
     const int have = online_core_server(now, sizeof now);
     if (have) {
         plat_lock_shared(&g_lock);
@@ -465,7 +505,7 @@ static void settle_job(void *arg) {
         online_core_setting_get("server_typed", typed, sizeof typed);
         Infinity *inf = net_hold();
         if (!inf) return;
-        const int stays = !strcmp(typed, now) || is_listed(inf, now);
+        const int stays = !strcmp(typed, now) || net_private(now) || is_listed(inf, now);
         net_release();
         if (stays) return;
     }
@@ -561,18 +601,21 @@ static void on_event(Infinity *inf, const InfinityEvent *e) {
 }
 
 static void events(void *arg) {
-    enum { FIRST_WAIT_MS = 10000, LONGEST_WAIT_MS = 60000 };   // (the SDK reads the list at most every 10 s)
     Infinity *inf = arg;
-    uint64_t looked = 0, next = 0, wait = FIRST_WAIT_MS;
+    uint64_t looked = 0, next = 0;
+    int tries = 0;
     while (!plat_load(&g_stop)) {
         const uint64_t t = plat_ms();
         if (t - looked >= 500) {
             looked = t;
             if (!list_wanted()) {
-                next = 0, wait = FIRST_WAIT_MS;
+                next = 0, tries = 0;
             } else if (t >= next) {
                 infinity_browse(inf);
-                next = t + wait, wait = wait * 2 < LONGEST_WAIT_MS ? wait * 2 : LONGEST_WAIT_MS;
+                uint32_t chance = (uint32_t)t;
+                plat_random(&chance, sizeof chance);
+                next = t + net_retry_ms(tries, chance);
+                if (tries < 3) tries++;
             }
         }
         InfinityEvent e = {.size = sizeof e};
@@ -616,6 +659,7 @@ int net_start(const char *mod_dir, const char *version, void (*log)(const char *
     }
     plat_store(&g_stop, 0), plat_store(&g_known, 0), plat_store(&g_told, 0), plat_store(&g_first, 0), plat_store(&g_recall, 0);
     g_led[0] = 0;
+    g_looked = g_all_at = 0;
     __atomic_store_n(&g_inf, inf, __ATOMIC_SEQ_CST);
     g_events = plat_thread_new(events, inf);
     if (!g_events) LOG("no thread for what it tells");

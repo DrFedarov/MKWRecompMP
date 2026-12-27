@@ -7,6 +7,7 @@
 
 #include "core.h"
 #include "net.h"
+#include "own.h"
 
 #include "../mkwmp_pin.h"
 #include "plat.h"
@@ -193,14 +194,17 @@ static void ident_read(Ident *id) {
     online_core_setting_get("pin", pin, sizeof pin);
     online_core_setting_get("consent18", consent, sizeof consent);
     memset(id, 0, sizeof *id);
+    online_core_server(id->base, sizeof id->base);
+    if (!identity[0] && !own_pin_is_for(online_core_setting_get, id->base, name, pin)) name[0] = pin[0] = 0;   // another server's
     if (net_plays_with_infinity(identity, name)) {
+        id->base[0] = 0;
         id->infinity = 1;
         id->why = net_player(name, sizeof name) ? FRIENDSVC_ON : FRIENDSVC_NO_ACCOUNT;
         snprintf(id->name, sizeof id->name, "%s", id->why == FRIENDSVC_ON ? name : "");
         memset(pin, 0, sizeof pin);
         return;
     }
-    if (!online_core_server(id->base, sizeof id->base) || !seatapi_name_ok(name) || !seatapi_pin_ok(pin)) {
+    if (!id->base[0] || !seatapi_name_ok(name) || !seatapi_pin_ok(pin)) {
         id->base[0] = 0;
         id->why = FRIENDSVC_NO_ACCOUNT;
         return;

@@ -9,6 +9,7 @@
 #include "notify.h"
 #include "online/core.h"
 #include "online/net.h"
+#include "online/own.h"
 #include "plat.h"
 #include "seatapi.h"
 #include "infinity_load.h"
@@ -291,6 +292,7 @@ static void seat_tell(int state, const SeatApiView *v, const SeatApiResult *why)
 static int server_known(SeatApiResult *r) {
     enum { WAIT_MS = 10000 };
     char now[256] = "";
+    if (C.server[0]) return 1;
     for (uint64_t from = plat_ms(); !C.server[0]; plat_sleep_ms(50)) {
         if (C.setting_get && C.setting_get("server", now, sizeof now) && seatapi_base(now, C.server, sizeof C.server)) break;   // the pages' part (net.c) was first
         C.server[0] = 0;
@@ -307,6 +309,8 @@ static int server_known(SeatApiResult *r) {
             return 0;
         }
     }
+    // the PIN was the official server's, or another one's: it never goes to one that it wasn't made for (join)
+    if (!C.infinity && !own_pin_is_for(C.setting_get, C.server, C.name, C.pin)) memset(C.pin, 0, sizeof C.pin);
     return 1;
 }
 
@@ -422,10 +426,10 @@ static void renew_identity(void) {
 }
 
 static SeatApiResult join(SeatApiView *v) {
-    if (!C.infinity) return seatapi_join(C.server, C.name, C.pin, v);
+    if (!C.infinity && C.pin[0]) return seatapi_join(C.server, C.name, C.pin, v);
     SeatApiResult r;
     memset(v, 0, sizeof *v);
-    if (g_have_status && g_own_accounts) {   // Infinity's account is not one of this server's
+    if (!C.infinity || (g_have_status && g_own_accounts)) {   // no account there; and Infinity's is not one of this server's
         memset(&r, 0, sizeof r);
         r.status = 404;
         snprintf(r.code, sizeof r.code, "PROFILE_NOT_FOUND");

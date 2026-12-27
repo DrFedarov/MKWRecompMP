@@ -47,6 +47,7 @@
     "src/ui/pages.c",
     "src/online/net.c",
     "src/online/own.c",
+    "src/online/shared.c",
     "src/ui/page_account.c",
     "src/ui/account_hero.c",
     "src/ui/account_text.c",

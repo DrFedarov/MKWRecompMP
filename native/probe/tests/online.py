@@ -203,7 +203,7 @@ def run(player_exe, library, server_exe, dev_exe, port):
                                       INFINITY_ACCOUNTS_DIR=str(tmp / "infinity-dev" / player.lower())))
 
             PLAY = {"stale": {"INFINITY_PLAY": "http://nobody.localhost:9"}, "sent": {"INFINITY_PLAY": SEAT}}
-            OWN = ("own", "renamed", "found", "wrote", "unset")   # on the server with accounts of its own
+            OWN = ("own", "renamed", "found", "wrote", "unset", "handed")   # on the server with accounts of its own
             LISTS = {   # what Infinity lists while these play, if not USUAL
                 "wary": USUAL[1:],
                 "first": [("Not official", False, own_at), ("Down, and official", True, "http://gone.localhost:9"), ("Official", True, SEAT)],
@@ -211,7 +211,7 @@ def run(player_exe, library, server_exe, dev_exe, port):
                 "renamed": [("Official", True, own_at), ("Alive", False, SEAT)],
                 "down": None}
             wrong, roles = [], []
-            for together in ([("Dan", "first"), ("Ann", "moved"), ("Bob", "typed")], [("Dan", "bare")], [("Dan", "renamed"), ("Ann", "found"), ("Bob", "wrote"), ("new", "unset")], [("Dan", "down"), ("Ann", "again")],
+            for together in ([("Dan", "first"), ("Ann", "moved"), ("Bob", "typed"), ("Bob", "home"), ("new", "handed")], [("Dan", "bare")], [("Dan", "renamed"), ("Ann", "found"), ("Bob", "wrote"), ("new", "unset")], [("Dan", "down"), ("Ann", "again")],
                              [("Ann", "host"), ("Bob", "guest")], [("Cid", "banned"), ("new", "nobody"), ("Dan", "fresh")],
                              [("Dan", "other"), ("Ann", "own")], [("Ann", "away"), ("Bob", "wary")], [("Dan", "stale")], [("Dan", "sent")], [("Dan", "leaves")], [("Bob", "refused")]):
                 LIST[0] = next((LISTS[role] for _, role in together if role in LISTS), USUAL)
