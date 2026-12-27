@@ -236,6 +236,94 @@ static void test_sign_out(void) {
     printf("signing out: from the older key, the server's own, both; other gamertags' and other servers' stay\n");
 }
 
+// A file with a zero byte in it, which only a fault can write: what is after it is somebody's too, and it is left as it is.
+static void test_cut_file(void) {
+    char path[700], before[2000] = "", after[2000] = "";
+    OwnAccount a;
+    fake_ui_reset(MKW_UI_HOST_GAME, NULL);
+    keep_slot(ONE, "Ann", "135790");
+    fake_ui_setting("server", TWO);
+    shared_write("Ann");
+    shared_path(path, sizeof path);
+    long n = plat_secret_get(path, "infinity/accounts/v1", before, sizeof before - 1);
+    assert(n > 100);
+    before[n - 40] = 0;
+    assert(plat_secret_set(path, "infinity/accounts/v1", before, (size_t)n));
+    assert(mkwmp_ui_start(fake_ui_api(), "test"));
+    own_forget(ONE);
+    assert(!own_read(ONE, &a));   // here it is erased all the same
+    assert(plat_secret_get(path, "infinity/accounts/v1", after, sizeof after - 1) == n && !memcmp(before, after, (size_t)n));
+    assert(fake_ui_close() == 1);
+    printf("signing out: an accounts file with a zero byte is not written\n");
+}
+
+// ---- another server stands in for the player's own (net.c decides it; with the list: tests/online.py)
+static int get(const char *key, char *out, size_t cap);
+static int in_use(const char *key, const char *value) {   // as the core and the plugin in the game read it
+    char v[400] = "", w[400] = "";
+    if (!online_core_setting_get(key, v, sizeof v)) v[0] = 0;
+    if (!online_core_in_use(get, key, w, sizeof w)) w[0] = 0;
+    assert(!strcmp(v, w));
+    return !strcmp(v, value);
+}
+static int as_it_was(void) {
+    return IS("server", ONE) && IS("identity", "") && IS("pin_name", "Ann") && IS("pin", "135790") && IS("consent18", "1") && IS("pin_discord", "1");
+}
+static void test_stand_in(void) {
+    char base[256];
+    OwnAccount a;
+    for (int end = 0; end < 3; end++) {   // the player chooses, the Launcher writes another server, the start screen closes
+        fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
+        fake_ui_setting("server", ONE);
+        fake_ui_setting("pin_name", "Ann");
+        fake_ui_setting("pin", "135790");
+        fake_ui_setting("consent18", "1");
+        fake_ui_setting("pin_discord", "1");
+        keep_slot(TWO, "Bob", "246810");
+        assert(mkwmp_ui_start(fake_ui_api(), "test"));
+        assert(!online_core_stood_for(base, sizeof base) && !base[0] && !online_core_stood_for(NULL, 0));
+        own_settle();
+        assert(online_core_stand_in());
+        own_select(TWO, "");
+        assert(as_it_was() && online_core_stood_for(base, sizeof base) && !strcmp(base, ONE));
+        assert(online_core_server(base, sizeof base) && !strcmp(base, TWO));
+        assert(in_use("server", TWO) && in_use("pin_name", "Bob") && in_use("pin", "246810") && in_use("pin_discord", ""));
+        // each one's account is its own, also when it changes meanwhile
+        assert(own_read(ONE, &a) && !strcmp(a.pin, "135790") && own_read(TWO, &a) && !strcmp(a.pin, "246810"));
+        own_forget(TWO);
+        assert(in_use("pin", "") && !own_read(TWO, &a) && as_it_was());
+        snprintf(a.name, sizeof a.name, "Eve"), snprintf(a.pin, sizeof a.pin, "975310"), a.consent = 1;
+        own_keep(TWO, &a);
+        assert(in_use("pin", "975310") && IS(slot_key(TWO, "pin"), "975310") && as_it_was());
+        own_follow(TWO, "https://id.example");   // whose accounts it takes is the settings' own matter too
+        assert(in_use("identity", "https://id.example") && in_use("pin", "") && as_it_was());
+        own_follow(TWO, "");
+        assert(in_use("identity", "") && in_use("pin", "975310") && as_it_was());
+        if (end == 0) {
+            online_core_stand_in_end();
+            assert(in_use("server", ONE) && in_use("pin", "135790"));
+            own_select(TWO, "");
+            assert(IS("server", TWO) && IS("pin_name", "Eve") && IS("pin", "975310") && own_read(ONE, &a) && !strcmp(a.pin, "135790"));
+        } else if (end == 1) {
+            fake_ui_setting("server", "https://three.example");
+            assert(in_use("server", "https://three.example") && !online_core_stood_for(NULL, 0));
+        }
+        assert(fake_ui_close() == 1);
+        if (end == 2) assert(as_it_was());
+        fake_ui_setting("server", ONE);
+        online_core_in_use(get, "server", base, sizeof base);
+        assert(!strcmp(base, ONE));   // the next start asks the player's own
+    }
+    // the older names of the official server: by their keys, and the one that its account was kept for
+    fake_ui_reset(MKW_UI_HOST_GAME, NULL);
+    keep_slot(NULL, "Ann", "135790");
+    assert(mkwmp_ui_start(fake_ui_api(), "test"));
+    assert(own_older_official(ONE) && own_older_official("https://ONE.example/") && !own_older_official(TWO) && !own_older_official("no address"));
+    assert(!net_older_name(ONE, NULL, 0) && net_same_server(ONE, ONE) && !net_same_server(ONE, TWO));   // no list yet
+    assert(fake_ui_close() == 1);
+    printf("standing in: the player's server and account stay in the settings, until they choose\n");
+}
+
 // ---- a PIN goes only to the server it was made for
 static int get(const char *key, char *out, size_t cap) { return fake_ui_api()->setting_get(fake_ui_api()->ctx, key, out, cap); }
 static void test_whose_pin(void) {
@@ -393,6 +481,8 @@ int main(int argc, char **argv) {
     mkwmp_data_dir_set(argv[2]);   // never the user's own files
     test_settings();
     test_sign_out();
+    test_cut_file();
+    test_stand_in();
     test_whose_pin();
     test_page();
     printf("test_own: OK\n");

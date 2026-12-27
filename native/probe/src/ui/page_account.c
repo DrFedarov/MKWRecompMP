@@ -301,9 +301,12 @@ static void server_part(const MkwUiBuilder *b, const char *server, int own) {
     static NetServer list[NET_SERVERS];
     static char typed[256];
     int failed = 0, n = net_servers(list, NET_SERVERS, &failed), any = 0, known = 0;
-    char host[256];
+    char host[256], listed[256], stands[640];
     const char *const choose[1] = {TR("account.choose", "Choose")};
+    const int stands_in = net_stand_in(stands, sizeof stands);   // the one in use can be chosen then: it is not the player's yet
+    if (net_older_name(server, listed, sizeof listed)) server = listed;   // the official server, by the name it has now
     for (int i = 0; i < n; i++) known |= !strcmp(list[i].address, server);
+    if (stands_in) b->text(b, MKW_UI_TONE_WARN, stands);
     const char *none = server[0] ? NULL : net_no_server();
     if (none) {
         b->text(b, MKW_UI_TONE_WARN, none);
@@ -333,12 +336,12 @@ static void server_part(const MkwUiBuilder *b, const char *server, int own) {
         if (MKW_UI_HAS(b, MkwUiBuilder, list_item2) && b->list_item2) {
             MkwUiListItem it = {.size = sizeof it, .id = id, .title = list[i].name, .subtitle = used ? TR("account.server_used", "The server you play on") : list[i].region,
                                 .detail = detail, .icon = ui_icon("globe"), .tone = used ? MKW_UI_TONE_OK : MKW_UI_TONE_DIM,
-                                .actions = used ? NULL : choose, .n_actions = !used};
+                                .actions = used && !stands_in ? NULL : choose, .n_actions = !used || stands_in};
             got = b->list_item2(b, &it);
         } else {
-            got = b->list_item(b, id, list[i].name, detail, NULL, 0, used ? NULL : choose, !used);
+            got = b->list_item(b, id, list[i].name, detail, NULL, 0, used && !stands_in ? NULL : choose, !used || stands_in);
         }
-        if (got && !used) net_choose(list[i].address, 0);
+        if (got && (!used || stands_in)) net_choose(list[i].address, 0);
     }
     if (any) b->list_end(b);
     b->section(b, TR("inf.advanced", "Advanced"));

@@ -28,10 +28,11 @@ static int own_setting(const char *key, char *out, size_t cap) {
     out[0] = 0;
     return 0;
 }
-static void own_setting_set(const char *key, const char *value) {
+static void own_setting_put(int (*set)(const char *key, const char *value), const char *key, const char *value) {
     if (value && !*value) value = NULL;
-    if (!online_core_setting_set(key, value)) online_core_log("settings: %s could not be written", key);
+    if (!set(key, value)) online_core_log("settings: %s could not be written", key);
 }
+static void own_setting_set(const char *key, const char *value) { own_setting_put(online_core_setting_set, key, value); }
 
 // ---- what is kept
 static PlatLock g_kept = PLAT_LOCK_INIT;   // one at a time: the pages and the worker both come here
@@ -43,6 +44,9 @@ static int same(const char *a, const char *b) {
 
 // The versions up to 2.0.21 kept the account of the official server under this key, whatever its address became.
 static const char kOfficialSlot[] = "d7d3d6c1b5ac669f";
+
+// The keys (slot_of) of all the addresses it had in those versions.
+static const char *const kOlderOfficial[] = {kOfficialSlot, "b707223be6a38a7d", "a1e6e396210f7e02", "78bb9f40b7f4bc98"};
 
 typedef struct Slot { char key[17]; } Slot;
 static Slot slot_of(const char *origin) {
@@ -121,6 +125,17 @@ static int is_official_by(OwnGet get, const char *origin) {
     return v[0] && seatapi_base(v, base, sizeof base) && same(base, origin);
 }
 static int is_official(const char *origin) { return is_official_by(own_setting, origin); }
+int own_older_official(const char *address) {
+    char v[300], base[256];
+    if (!seatapi_base(address, base, sizeof base)) return 0;
+    const Slot slot = slot_of(base);
+    for (size_t i = 0; i < sizeof kOlderOfficial / sizeof kOlderOfficial[0]; i++)
+        if (!strcmp(slot.key, kOlderOfficial[i])) return 1;
+    slot_get(kOfficialSlot, "server", v, sizeof v);
+    return v[0] && seatapi_base(v, base, sizeof base) && !strcmp(slot_of(base).key, slot.key);
+}
+// The same for an account that the player has or makes there: it is the official server's under its older names too.
+static int is_official_now(const char *origin) { return is_official(origin) || net_older_name(origin, NULL, 0); }
 // This server's own slot is for the account under kOfficialSlot too (.official): signing out finds it there when the
 // server has moved since, or is official no more.
 static void official_mark(const char *origin) { slot_put(slot_of(origin).key, "official", "1"); }
@@ -196,12 +211,20 @@ int own_pin_is_for(OwnGet get, const char *server, const char *name, const char 
 }
 // The server in use, once the player signed out there: no other account that is kept for it takes the place by itself.
 static const char kSignedOut[] = "own_signed_out";
-static void in_use_write(const OwnAccount *a, const char *slot) {
-    own_setting_set(kPinSlot, a->name[0] ? slot : NULL);
-    own_setting_set(kSignedOut, NULL);
-    own_setting_set("pin_name", a->name);
-    own_setting_set("pin", a->pin);
-    own_setting_set("consent18", a->consent ? "1" : "0");
+static void in_use_put(int (*set)(const char *key, const char *value), const OwnAccount *a, const char *slot) {
+    own_setting_put(set, kPinSlot, a->name[0] ? slot : NULL);
+    own_setting_put(set, kSignedOut, NULL);
+    own_setting_put(set, "pin_name", a->name);
+    own_setting_put(set, "pin", a->pin);
+    own_setting_put(set, "consent18", a->consent ? "1" : "0");
+}
+static void in_use_write(const OwnAccount *a, const char *slot) { in_use_put(online_core_setting_set, a, slot); }
+// While the official server stands in for its own older name, the settings have the same account in use under that name:
+// 1, and the name. gamertag: only that one's (NULL: any).
+static int older_in_settings(const char *base, char *older, size_t cap, const char *gamertag) {
+    char v[256];
+    if (!online_core_stood_for(older, cap) || !net_same_server(older, base) || (online_core_saved_get("identity", v, sizeof v) && v[0])) return 0;
+    return !gamertag || (online_core_saved_get("pin_name", v, sizeof v) && same(v, gamertag));
 }
 
 static int kept_read(const char *server, OwnAccount *a) {
@@ -243,7 +266,7 @@ static void kept_settle(void) {
     if (slot_has(own_setting, slot.key, a.name, a.pin)) ;
     else if (official_has(&a)) official_mark(base), memcpy(slot.key, kOfficialSlot, sizeof slot.key);
     else slot_write(slot.key, base, 0, &a);
-    if (net_official(base) == 1) {
+    if (net_official(base) == 1 || net_older_name(base, NULL, 0)) {
         if (!slot_read(kOfficialSlot, &kept)) official_write(base, &a);
         else if (official_has(&a) && !official_marked(slot_of(base).key)) official_mark(base);
         memset(&kept, 0, sizeof kept);
@@ -274,9 +297,14 @@ static void kept_write(const char *server, const OwnAccount *a) {
     if (!seatapi_base(server, base, sizeof base)) return;
     kept_settle();
     slot_write(slot_of(base).key, base, 0, a);
-    if (is_official(base)) official_write(base, a);
+    if (is_official_now(base)) official_write(base, a);
     else if (!net_official(base) && official_marked(slot_of(base).key) && !official_has(a)) slot_put(slot_of(base).key, "official", NULL);
     if (in_use(origin, sizeof origin, &identity) && !identity && same(origin, base)) in_use_write(a, slot_of(base).key);
+    if (older_in_settings(base, origin, sizeof origin, NULL)) {
+        slot_write(slot_of(origin).key, origin, 0, a);
+        official_mark(origin);
+        in_use_put(online_core_saved_set, a, slot_of(origin).key);
+    }
 }
 
 // The gamertag's name and PIN go from this slot, and from what 2.0.21 copied of it (shared.h).
@@ -292,15 +320,16 @@ static void slot_sign_out(const char *slot, const char *name) {
     memset(&a, 0, sizeof a);
 }
 static void kept_forget(const char *server) {
-    char base[256], origin[256], list[16 * 17 + 1], old[300], was[256];
-    int identity;
+    char base[256], origin[256], list[16 * 17 + 1], old[300], was[256], now[256];
+    int identity, older = 0;
     OwnAccount a;
     if (!seatapi_base(server, base, sizeof base)) return;
     const Slot own = slot_of(base);
     kept_settle();
     if (kept_read(server, &a)) {
+        older = older_in_settings(base, now, sizeof now, a.name);
         // one account, under each address the server had (while the list isn't read: the same gamertag and PIN)
-        if (is_official(base) || official_marked(own.key) || (net_official(base) < 0 && official_has(&a))) {
+        if (is_official_now(base) || official_marked(own.key) || (net_official(base) < 0 && official_has(&a))) {
             slot_get(kOfficialSlot, "server", old, sizeof old);
             if (old[0] && seatapi_base(old, was, sizeof was)) slot_sign_out(slot_of(was).key, a.name);
             slot_sign_out(kOfficialSlot, a.name);
@@ -312,13 +341,19 @@ static void kept_forget(const char *server) {
             }
         }
         slot_sign_out(own.key, a.name);
-        if (!shared_sign_out(base, a.name)) online_core_log("own account: the accounts file could not be written (sign-out)");
+        if (older) slot_sign_out(slot_of(now).key, a.name);
+        if (!shared_sign_out(base, a.name) || (older && !shared_sign_out(now, a.name))) online_core_log("own account: the accounts file could not be written (sign-out)");
     }
     memset(&a, 0, sizeof a);
     if (in_use(origin, sizeof origin, &identity) && !identity && same(origin, base)) {
         in_use_write(&a, NULL);
         own_setting_set("pin_discord", NULL);
         own_setting_set(kSignedOut, base);
+    }
+    if (older) {
+        in_use_put(online_core_saved_set, &a, NULL);
+        own_setting_put(online_core_saved_set, "pin_discord", NULL);
+        own_setting_put(online_core_saved_set, kSignedOut, now);
     }
 }
 

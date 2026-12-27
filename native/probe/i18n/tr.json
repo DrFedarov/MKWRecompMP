@@ -347,6 +347,7 @@
  "server.list_down": "Hiçbir şey değişmedi: katılınacak sunucu %s ve sunucu listesi şu anda okunamıyor. Daha sonra tekrar dene.",
  "server.none": "Sunucu listesine ulaşılamıyor, bu yüzden henüz oynanacak bir sunucu yok. Mod kendiliğinden yeniden dener.",
  "server.none_answers": "Şu anda hiçbir resmi sunucu yanıt vermiyor, bu yüzden henüz oynanacak bir sunucu yok. Mod kendiliğinden yeniden dener.",
+ "server.stands_in": "%s yanıt vermiyor, bu yüzden şimdilik resmi sunucuda oynuyorsun. Seçimin saklanıyor: mod bir sonraki açılışta o sunucuyu yeniden dener.",
  "server.unlisted": "Hiçbir şey değişmedi: katılınacak sunucu %s ve sunucu listesinde yok. Ona güveniyorsan adresini Seçenekler > Hesap bölümüne yaz.",
  "setup.locked": "Çevrim içi oyun bu ayarlarla başladı: değiştirmek için oyunu yeniden başlatın.",
  "support.debug": "Hata ayıklama modu",

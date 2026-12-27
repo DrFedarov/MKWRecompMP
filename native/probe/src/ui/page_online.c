@@ -218,7 +218,7 @@ static void build_status(const MkwUiBuilder *b, void *user) {
         b->card(b, "on.network", kOnline.no_server, why ? why : net_missing() ? kOnline.no_server_text : TR("inf.looking", "Looking for servers..."), &globe,
                 MKW_UI_TONE_WARN);
     } else {
-        char host[200];
+        char host[200], stands[640];
         mkwmp_server_host(s.server, host, sizeof host);
         int account = s.name[0] && s.has_pin;
         if (!account) snprintf(line, sizeof line, "%s", s.infinity ? kOnline.signed_out : kOnline.no_account);
@@ -226,6 +226,7 @@ static void build_status(const MkwUiBuilder *b, void *user) {
         else snprintf(line, sizeof line, kOnline.gamertag, s.name);
         b->card(b, "on.network", host, line, &globe, account && s.consent ? MKW_UI_TONE_NORMAL : MKW_UI_TONE_WARN);
         if (account && s.consent) seat_card(b, &seat, at);
+        if (net_stand_in(stands, sizeof stands)) b->text(b, MKW_UI_TONE_WARN, stands);
     }
     if (hacks[0]) b->card(b, "on.hacks", kOnline.hacks, hacks, &shield, MKW_UI_TONE_ERROR);
     if (b->host == MKW_UI_HOST_GAME) b->text(b, MKW_UI_TONE_DIM, kOnline.in_game);

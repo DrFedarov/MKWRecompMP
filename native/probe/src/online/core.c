@@ -101,15 +101,95 @@ void online_core_edit(OnlineEdit edit, void *arg) {
     changed();
 }
 
-int online_core_setting_get(const char *key, char *out, size_t cap) {
+int online_core_saved_get(const char *key, char *out, size_t cap) {
     OnlineHost h = host_now();
     if (cap) out[0] = 0;
     return h.setting_get ? h.setting_get(h.ctx, key, out, cap) : 0;
 }
 
-int online_core_setting_set(const char *key, const char *value) {
+int online_core_saved_set(const char *key, const char *value) {
     OnlineHost h = host_now();
     return h.setting_set ? h.setting_set(h.ctx, key, value) : 0;
+}
+
+// ---- a server that stands in for the one in the settings: what is in use, in memory
+static const char *const kInUse[] = {"server", "server_typed", "identity", "identity_name", "pin_name", "pin", "consent18", "pin_discord", "pin_slot", "own_signed_out"};
+enum { IN_USE = sizeof kInUse / sizeof kInUse[0] };
+static PlatLock g_stand_lock = PLAT_LOCK_INIT;
+static int32_t g_standing;
+static char g_stand[IN_USE][300], g_stood_for[300];   // and the setting `server` that it stands in for
+
+static int in_use_key(const char *key) {
+    for (int i = 0; i < IN_USE; i++)
+        if (!strcmp(key, kInUse[i])) return i;
+    return -1;
+}
+static void stand_end(void) {   // g_stand_lock held
+    plat_store(&g_standing, 0);
+    memset(g_stand, 0, sizeof g_stand), memset(g_stood_for, 0, sizeof g_stood_for);
+}
+
+void online_core_stand_in_end(void) {
+    plat_lock(&g_stand_lock);
+    stand_end();
+    plat_unlock(&g_stand_lock);
+}
+
+int online_core_stand_in(void) {
+    static char now[IN_USE][300];   // the worker's
+    if (plat_load(&g_standing)) return 1;
+    for (int i = 0; i < IN_USE; i++)
+        if (!online_core_saved_get(kInUse[i], now[i], sizeof now[i])) now[i][0] = 0;
+    plat_lock(&g_stand_lock);
+    memcpy(g_stand, now, sizeof g_stand);
+    memcpy(g_stood_for, now[0], sizeof g_stood_for);
+    plat_store(&g_standing, now[0][0] != 0);
+    plat_unlock(&g_stand_lock);
+    memset(now, 0, sizeof now);
+    return plat_load(&g_standing);
+}
+
+int online_core_in_use(int (*get)(const char *key, char *out, size_t cap), const char *key, char *out, size_t cap) {
+    const int i = plat_load(&g_standing) ? in_use_key(key) : -1;
+    if (i >= 0) {
+        char server[300] = "";
+        if (!get("server", server, sizeof server)) server[0] = 0;
+        plat_lock(&g_stand_lock);
+        if (plat_load(&g_standing) && strcmp(server, g_stood_for)) stand_end();   // the Launcher or the start screen wrote another one
+        const int on = plat_load(&g_standing), some = on && g_stand[i][0];
+        if (on) snprintf(out, cap, "%s", g_stand[i]);
+        plat_unlock(&g_stand_lock);
+        if (on) return some;
+    }
+    return get(key, out, cap);
+}
+
+int online_core_stood_for(char *server, size_t cap) {
+    char now[300], own[300] = "";
+    if (cap) server[0] = 0;
+    if (!online_core_setting_get("server", now, sizeof now)) return 0;   // (it ends when the setting changed)
+    plat_lock_shared(&g_stand_lock);
+    const int on = plat_load(&g_standing) && seatapi_base(g_stood_for, own, sizeof own);
+    plat_unlock_shared(&g_stand_lock);
+    if (on && cap) snprintf(server, cap, "%s", own);
+    return on;
+}
+
+int online_core_setting_get(const char *key, char *out, size_t cap) {
+    if (cap) out[0] = 0;
+    return host_now().setting_get ? online_core_in_use(online_core_saved_get, key, out, cap) : 0;   // (also for a job that a stop waits for)
+}
+
+int online_core_setting_set(const char *key, const char *value) {
+    const int i = plat_load(&g_standing) ? in_use_key(key) : -1;
+    if (i >= 0) {
+        plat_lock(&g_stand_lock);
+        const int on = plat_load(&g_standing);
+        if (on) memset(g_stand[i], 0, sizeof g_stand[i]), snprintf(g_stand[i], sizeof g_stand[i], "%s", value ? value : "");
+        plat_unlock(&g_stand_lock);
+        if (on) return 1;
+    }
+    return online_core_saved_set(key, value);
 }
 
 void online_core_log(const char *fmt, ...) {
@@ -283,6 +363,7 @@ int online_core_on_stop(void (*fn)(void)) {
 void online_core_stop(void) {
     plat_lock(&g_life);
     if (online_core_running()) {
+        const int start_screen = host_now().where == ONLINE_HOST_START_SCREEN;
         for (int i = 0;; i++) {   // the core still runs: a service's thread may be in a call of it
             plat_lock_shared(&g_hooks_lock);
             void (*fn)(void) = i < g_nhooks ? g_stop_hooks[i] : NULL;
@@ -298,6 +379,7 @@ void online_core_stop(void) {
         plat_event_set(g_wake);
         plat_thread_join(g_thread);
         g_thread = NULL;
+        if (start_screen) online_core_stand_in_end();   // the game may start in this process, and asks the player's server first
         running_set(NULL);
     }
     plat_unlock(&g_life);

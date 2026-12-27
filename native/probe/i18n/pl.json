@@ -347,6 +347,7 @@
  "server.list_down": "Nic nie zmieniono: serwer, do którego chcesz dołączyć, to %s, a listy serwerów nie da się teraz odczytać. Spróbuj później.",
  "server.none": "Lista serwerów jest nieosiągalna, więc nie ma jeszcze serwera do gry. Mod sam spróbuje ponownie.",
  "server.none_answers": "Żaden oficjalny serwer teraz nie odpowiada, więc nie ma jeszcze serwera do gry. Mod sam spróbuje ponownie.",
+ "server.stands_in": "%s nie odpowiada, więc na razie grasz na oficjalnym serwerze. Twój wybór zostaje: przy następnym uruchomieniu mod znów sprawdzi ten serwer.",
  "server.unlisted": "Nic nie zmieniono: serwer, do którego chcesz dołączyć, to %s, a nie ma go na liście serwerów. Jeśli mu ufasz, wpisz jego adres w Opcje > Konto.",
  "setup.locked": "Gra online została uruchomiona z tymi ustawieniami: uruchom grę ponownie, aby je zmienić.",
  "support.debug": "Tryb debugowania",

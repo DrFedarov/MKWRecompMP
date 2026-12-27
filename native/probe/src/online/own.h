@@ -21,6 +21,8 @@ int own_read(const char *server, OwnAccount *out);
 // 0: they are kept for another server, and never go to this one. get reads a setting; any thread.
 typedef int (*OwnGet)(const char *key, char *out, size_t cap);
 int own_pin_is_for(OwnGet get, const char *server, const char *name, const char *pin);
+// 1: the official server had this address in a version before, or its account was kept for it. The mod knows those addresses by their keys alone.
+int own_older_official(const char *address);
 // Puts that right in the settings, and notes whose the account in use is. The core's worker.
 void own_settle(void);
 // server is the one in use from now on; identity: whose accounts it takes ("": its own). An account that a version before

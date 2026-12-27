@@ -236,6 +236,7 @@
  "online.infinity_no": "Infinity bu sunucuda oynamana izin vermiyor.",
  "server.here": "Zaten o sunucudasın. Arkadaşını oyunda ara.",
  "server.changed": "Sunucun değişti",
+ "server.stands_in": "%s yanıt vermiyor, bu yüzden şimdilik resmi sunucuda oynuyorsun. Seçimin saklanıyor: mod bir sonraki açılışta o sunucuyu yeniden dener.",
  "server.unlisted": "Hiçbir şey değişmedi: katılınacak sunucu %s ve sunucu listesinde yok. Ona güveniyorsan adresini Seçenekler > Hesap bölümüne yaz.",
  "server.list_down": "Hiçbir şey değişmedi: katılınacak sunucu %s ve sunucu listesi şu anda okunamıyor. Daha sonra tekrar dene.",
  "server.none": "Sunucu listesine ulaşılamıyor, bu yüzden henüz oynanacak bir sunucu yok. Mod kendiliğinden yeniden dener.",

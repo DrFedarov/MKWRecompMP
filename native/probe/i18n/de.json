@@ -347,6 +347,7 @@
  "server.list_down": "Nichts wurde geändert: Der Server zum Beitreten ist %s, und die Serverliste kann gerade nicht gelesen werden. Versuche es später noch einmal.",
  "server.none": "Die Serverliste ist nicht erreichbar, daher gibt es noch keinen Server zum Spielen. Die Mod versucht es von selbst erneut.",
  "server.none_answers": "Gerade antwortet kein offizieller Server, daher gibt es noch keinen Server zum Spielen. Die Mod versucht es von selbst erneut.",
+ "server.stands_in": "%s antwortet nicht, daher spielst du vorerst auf dem offiziellen Server. Deine Wahl bleibt gespeichert: Beim nächsten Start fragt die Mod diesen Server wieder.",
  "server.unlisted": "Nichts wurde geändert: Der Server zum Beitreten ist %s, und er steht nicht in der Serverliste. Wenn du ihm vertraust, gib seine Adresse unter Optionen > Konto ein.",
  "setup.locked": "Online-Spiel wurde mit dieser Einrichtung gestartet: Starte das Spiel neu, um sie zu ändern.",
  "support.debug": "Debug-Modus",

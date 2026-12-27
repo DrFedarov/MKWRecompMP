@@ -48,10 +48,17 @@ void net_look(void);                    // a page shows the list: it is read aga
 int net_servers(NetServer *out, int cap, int *failed);   // the official ones first, then the nearest; -1: not read yet
 // 1: Infinity's list has it as an official server, 0: it doesn't, -1: the list was not read yet. Nothing else says so.
 int net_official(const char *address);
+// The official server under a name that it had before (own_older_official), when the list has not that name, and exactly one
+// official server: 1, and the address it is listed at (out may be NULL).
+int net_older_name(const char *address, char *out, size_t cap);
+int net_same_server(const char *a, const char *b);   // the same address, or two names of the official server
 // No server's address is in the mod. A player without one gets the official one of the list: of those that answer, the
-// nearest; the setting `server` keeps it, so the next start needs no list. A server kept there stays while it answers. One
-// that doesn't, isn't in the list, wasn't typed in by the player and isn't in their own network gives way to the official one. Until there is one the
-// list is read again and again.
+// nearest; the setting `server` keeps it, so the next start needs no list. Only the player changes it from there on. When it
+// gives no answer, isn't in the list, wasn't typed in by the player and isn't in their own network, the official one stands
+// in for it (core.h) until the game or the start screen closes: the next start asks the player's own first. Until there is
+// a server the list is read again and again.
+// 1, and the words for it, while another server than the player's own is in use.
+int net_stand_in(char *text, size_t cap);
 // Why there is no server to play on, in words for the player; NULL: one is being looked for, or there is no library.
 const char *net_no_server(void);
 // How long after the tries-th time (0: the first) the list is asked for again: 15 s, twice as long each time, 2 minutes at

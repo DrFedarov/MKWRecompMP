@@ -17,12 +17,16 @@
 //   first    has set nothing up: gets the official server of the list that answers, by itself
 //   down     the same while the list can't be read: is told, and gets the server once the list is there again
 //   again    has a server from before, and no list: plays there
-//   moved    2.0.21 left an address that nobody answers at and the list doesn't have: the list's official one takes its place
-//   typed    the same, but typed that address: it stays
+//   moved    2.0.21 left an address that nobody answers at and the list doesn't have: the list's official one stands in for it
+//   back     the same on a community server, which is there again at the next start: that one is on it, with its account
+//   typed    as moved, but typed that address: it stays
 //   bare     as first, in a game without the mod's pages: the seat finds the server
 //   renamed  as moved, with a gamertag and PIN on the official server: they are found again, and stay where 2.0.21 has them
 //   found    plays elsewhere, and goes back to the official server: the same
 //   unset    2.0.21 never wrote which server its account is on: the same
+//   called   the game was started for the official server by a name it had before: it is the one of the list
+//   unsure   the same, and the list has two official ones: nothing changes
+//   here     plays on it by that name, and the game was started for the one of the list: they are there already
 //   wrote    the Launcher wrote the official server's address of today, and nothing is in use there: the same
 #undef NDEBUG
 #include "fake_ui.h"
@@ -36,6 +40,7 @@
 #include "../src/online/own.h"
 #include "../src/seat.h"
 #include "../src/seatd.h"
+#include "../src/ui/account_text.h"
 #include "../src/ui/page_online.h"
 #include "../src/ui/ui.h"
 #include "infinity_load.h"
@@ -44,6 +49,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static char g_text[32768], g_buf[16384];
@@ -63,8 +69,20 @@ static int is(const char *key, const char *value) {   // "": it has none
     if (!fake_ui_api()->setting_get(fake_ui_api()->ctx, key, v, sizeof v)) v[0] = 0;
     return !strcmp(v, value);
 }
-static int s_get(const char *key, char *out, size_t cap) { return fake_ui_api()->setting_get(fake_ui_api()->ctx, key, out, cap); }
+static int s_saved(const char *key, char *out, size_t cap) { return fake_ui_api()->setting_get(fake_ui_api()->ctx, key, out, cap); }
+static int s_get(const char *key, char *out, size_t cap) { return online_core_in_use(s_saved, key, out, cap); }   // as backend_plugin.c
+static int uses(const char *key, const char *value) {   // is: what the settings have; uses: what is in use
+    char v[400] = "";
+    if (!s_get(key, v, sizeof v)) v[0] = 0;
+    return !strcmp(v, value);
+}
 static int s_set(const char *key, const char *value) { return fake_ui_api()->setting_set(fake_ui_api()->ctx, key, value); }
+
+static int can_choose(const char *name) {   // in the page that g_text has: the server's line has the button
+    const char *line = strstr(g_text, name), *end = line ? strchr(line, '\n') : NULL, *button = line ? strstr(line, "[Choose]") : NULL;
+    assert(end);
+    return button && button < end;
+}
 
 #define HOME "http://localhost:9"
 #define OLD "http://old.localhost:9"                // where the official server was
@@ -147,6 +165,22 @@ int main(int argc, char **argv) {
         fake_ui_setting("pin_name", "Rafa");
         fake_ui_setting("pin", "222222");
         fake_ui_setting("consent18", "1");
+    } else if (ROLE("back")) {
+        fake_ui_reset(MKW_UI_HOST_LAUNCHER, argv[1]);   // the start screen first
+        fake_ui_setting("server", getenv("BACK"));
+        fake_ui_setting("pin_name", "Rafa");
+        fake_ui_setting("pin", "222222");
+        fake_ui_setting("consent18", "1");
+    } else if (ROLE("called") || ROLE("unsure")) {
+        fake_ui_setting("server", "http://mkwmp.localhost:9");   // (nobody plays there now)
+        fake_ui_setting("server_typed", "http://mkwmp.localhost:9");
+        fake_ui_setting("identity", identity);
+        kept_by_2_0_21();
+    } else if (ROLE("here")) {
+        fake_ui_setting("server", getenv("OLDER"));
+        fake_ui_setting("identity", identity);
+        kept_by_2_0_21();
+        fake_ui_setting(KEPT("server"), getenv("OLDER"));
     } else if (ROLE("moved") || ROLE("typed")) {
         fake_ui_setting("server", OLD);
         fake_ui_setting("identity", identity);
@@ -299,10 +333,60 @@ int main(int argc, char **argv) {
         WAIT(10000, seat().state == SEAT_SEATED);
         printf("%s: seated once the list was there again\n", role);
     } else if (ROLE("moved")) {
-        snprintf(line, sizeof line, "(%s)", strstr(server, "://") + 3);
-        WAIT(40000, is("server", server) && TOLD("Your server has changed") && strstr(g_text, line));
-        assert(is("identity", identity) && go_online() && !strcmp(g_cfg.name, "Ann") && seat().state == SEAT_SEATED);
+        WAIT(40000, uses("server", server) && TOLD("old.localhost:9 doesn't answer, so you play on the official server for now."));
+        WAIT(10000, ACCOUNT("text warn \"old.localhost:9 doesn't answer") && strstr(g_text, "\"Official\"") && !strstr(g_text, "srv.used"));
+        assert(can_choose("\"Official\""));   // to keep it for good
+        assert(is("server", OLD) && is("identity", identity) && is("server_typed", "") && !TOLD("Your server has changed"));
+        assert(uses("identity", identity) && go_online() && !strcmp(g_cfg.name, "Ann") && seat().state == SEAT_SEATED);
         printf("%s: on the official server of today, seated\n", role);
+        assert(is("server", OLD));
+    } else if (ROLE("back")) {
+        static const char *const keys[] = {"server", "server_typed", "identity", "pin_name", "pin", "consent18", "pin_discord", "pin_slot", "own_signed_out", "acct.list"};
+        static char kept[10][400], slot[4][400];
+        static const char *const fields[] = {"server", "name", "pin", "consent"};
+        const char *mine = getenv("BACK");
+        char key[64];
+        WAIT(40000, uses("server", server) && uses("identity", identity) && TOLD("doesn't answer, so you play on the official server for now."));
+        WAIT(10000, mkwmp_account_ready());   // with Infinity's account there
+        assert(is("server", mine) && is("identity", "") && is("pin_name", "Rafa") && is("pin", "222222") && is("consent18", "1"));
+        for (int i = 0; i < 10; i++)
+            if (!s_saved(keys[i], kept[i], sizeof kept[i])) kept[i][0] = 0;
+        for (int i = 0; i < 4; i++) {
+            snprintf(key, sizeof key, "acct.%.16s.%s", kept[9], fields[i]);
+            if (!s_saved(key, slot[i], sizeof slot[i])) slot[i][0] = 0;
+        }
+        assert(strlen(kept[9]) == 16 && !strcmp(slot[0], mine) && !strcmp(slot[2], "222222"));   // one account, and it is that server's
+        assert(fake_ui_close() == 1);
+        SeatApiStatus st;
+        printf("%s: stood in\n", role);
+        WAIT(40000, seatapi_status(mine, &st).status == 200);
+        fake_ui_reset(MKW_UI_HOST_GAME, argv[1]);   // the next start, in the game
+        for (int i = 0; i < 10; i++) fake_ui_setting(keys[i], kept[i]);
+        for (int i = 0; i < 4; i++) snprintf(key, sizeof key, "acct.%.16s.%s", kept[9], fields[i]), fake_ui_setting(key, slot[i]);
+        assert(mkwmp_ui_start(fake_ui_api(), "2.1.0") && !net_missing());
+        WAIT(20000, net_server_own(mine) == 1);
+        assert(uses("server", mine) && uses("pin", "222222") && is("server", mine) && !TOLD("doesn't answer"));
+        assert(go_online() && !g_cfg.infinity && !strcmp(g_cfg.name, "Rafa") && !strcmp(g_cfg.server, mine) && seat().state == SEAT_SEATED);
+        printf("%s: the next start is on the player's own server again, seated\n", role);
+    } else if (ROLE("called")) {
+        WAIT(30000, is("server", server) && is("identity", identity) && is("server_typed", ""));
+        assert(!TOLD("isn't in the server list") && still_kept());
+        assert(go_online() && !strcmp(g_cfg.server, server) && seat().state == SEAT_SEATED);
+        printf("%s: on the listed official server, seated\n", role);
+    } else if (ROLE("unsure")) {
+        WAIT(20000, TOLD("the server to join is " OLD ", which isn't in the server list."));
+        plat_sleep_ms(2000);
+        assert(is("server", "http://mkwmp.localhost:9") && uses("server", "http://mkwmp.localhost:9"));
+        printf("%s: stayed\n", role);
+    } else if (ROLE("here")) {
+        const char *older = getenv("OLDER");
+        WAIT(30000, net_official(server) == 1 && net_server_own(older) == 0);
+        WAIT(10000, ACCOUNT("section \"Official servers\"") && !strstr(g_text, "srv.used"));
+        assert(!can_choose("\"Official\"") && can_choose("\"Far\""));   // the first is the one they play on
+        plat_sleep_ms(5000);
+        assert(is("server", older) && uses("server", older) && net_same_server(older, server) && !net_choosing());
+        assert(!TOLD("Your server has changed") && !TOLD("isn't in the server list") && !TOLD("doesn't answer"));
+        printf("%s: is there already\n", role);
     } else if (ROLE("handed")) {   // that server would take this PIN, were it sent
         OwnAccount a;
         WAIT(20000, is("pin", "") && is("pin_name", "") && net_server_own(server) == 1);
@@ -330,7 +414,8 @@ int main(int argc, char **argv) {
             assert(is("pin", ""));
             net_choose(server, 0);
         }
-        WAIT(40000, is("server", server) && is("pin_name", "Rafa") && is("pin", "222222") && is("consent18", "1") && is("identity", ""));
+        WAIT(40000, uses("server", server) && uses("pin_name", "Rafa") && uses("pin", "222222") && uses("consent18", "1") && uses("identity", ""));
+        assert(is("server", ROLE("renamed") ? OLD : server) && !TOLD("doesn't answer"));   // a new name of the same server: nothing to tell
         if (ROLE("unset")) assert(is(KEPT("server"), server) && is(KEPT("name"), "Rafa") && is(KEPT("pin"), "222222") && is(KEPT("consent"), "1"));
         else assert(still_kept() && own_read(OLD, &a) && !strcmp(a.pin, "222222"));
         assert(own_read(server, &a) && !strcmp(a.pin, "222222"));
@@ -338,14 +423,14 @@ int main(int argc, char **argv) {
         assert(go_online() && !g_cfg.infinity && !strcmp(g_cfg.name, "Rafa") && seat().state == SEAT_SEATED);
         if (!ROLE("unset")) {   // signed out: gone from 2.0.21's slot too, and not signed in again by itself
             own_forget(server);
-            assert(!own_read(server, &a) && !own_read(OLD, &a) && is("pin_name", "") && is("pin", ""));
+            assert(!own_read(server, &a) && !own_read(OLD, &a) && is("pin_name", "") && is("pin", "") && uses("pin", ""));
             assert(is(KEPT("name"), "") && is(KEPT("pin"), "") && is(KEPT("server"), "") && is("acct.list", ""));
             own_follow(server, "");
             own_select(server, "");
-            assert(is("pin", ""));
+            assert(is("pin", "") && uses("pin", ""));
             snprintf(a.name, sizeof a.name, "Rafa"), snprintf(a.pin, sizeof a.pin, "222222"), a.consent = 1;
             own_keep(server, &a);   // and again in both
-            assert(is("pin", "222222") && is(KEPT("server"), server) && is(KEPT("name"), "Rafa") && is(KEPT("pin"), "222222"));
+            assert(uses("pin", "222222") && is(KEPT("server"), server) && is(KEPT("name"), "Rafa") && is(KEPT("pin"), "222222"));
         }
         printf("%s: signed in with the account of 2.0.21, seated\n", role);
     } else if (ROLE("own")) {

@@ -194,6 +194,9 @@ def run(player_exe, library, server_exe, dev_exe, port):
             own_at = "http://own.localhost:" + at.read_text().strip()
             answers(own_at + "/seat/v1/status", own)
 
+            back = free()   # a community server that is away: nobody answers there until it is started below
+            back_at = f"http://back.localhost:{back}"
+
             def play(player, role):
                 folder = tmp / f"player-{role}"
                 folder.mkdir()
@@ -202,18 +205,24 @@ def run(player_exe, library, server_exe, dev_exe, port):
                              env=dict(env, **PLAY.get(role, {}), INFINITY_IDENTITY=identity, INFINITY_RECORDS=records, INFINITY_BEHOLDER=f"http://127.0.0.1:{listing.server_port}",
                                       INFINITY_ACCOUNTS_DIR=str(tmp / "infinity-dev" / player.lower())))
 
-            PLAY = {"stale": {"INFINITY_PLAY": "http://nobody.localhost:9"}, "sent": {"INFINITY_PLAY": SEAT}}
+            PLAY = {"stale": {"INFINITY_PLAY": "http://nobody.localhost:9"}, "sent": {"INFINITY_PLAY": SEAT}, "back": {"BACK": back_at},
+                    "called": {"INFINITY_PLAY": "http://old.localhost:9"}, "unsure": {"INFINITY_PLAY": "http://old.localhost:9"},
+                    "here": {"INFINITY_PLAY": SEAT, "OLDER": f"http://older.localhost:{SEAT_PORT}"}}
             OWN = ("own", "renamed", "found", "wrote", "unset", "handed")   # on the server with accounts of its own
             LISTS = {   # what Infinity lists while these play, if not USUAL
                 "wary": USUAL[1:],
                 "first": [("Not official", False, own_at), ("Down, and official", True, "http://gone.localhost:9"), ("Official", True, SEAT)],
                 "bare": [("Far", False, own_at), ("Down, and official", True, "http://gone.localhost:9"), ("Official", True, SEAT)],
                 "renamed": [("Official", True, own_at), ("Alive", False, SEAT)],
+                "back": [("Official", True, SEAT)],
+                "called": [("Far", False, own_at), ("Official", True, SEAT)],
+                "unsure": [("Official", True, SEAT), ("Down, and official", True, "http://gone.localhost:9")],
                 "down": None}
             wrong, roles = [], []
             for together in ([("Dan", "first"), ("Ann", "moved"), ("Bob", "typed"), ("Bob", "home"), ("new", "handed")], [("Dan", "bare")], [("Dan", "renamed"), ("Ann", "found"), ("Bob", "wrote"), ("new", "unset")], [("Dan", "down"), ("Ann", "again")],
                              [("Ann", "host"), ("Bob", "guest")], [("Cid", "banned"), ("new", "nobody"), ("Dan", "fresh")],
-                             [("Dan", "other"), ("Ann", "own")], [("Ann", "away"), ("Bob", "wary")], [("Dan", "stale")], [("Dan", "sent")], [("Dan", "leaves")], [("Bob", "refused")]):
+                             [("Dan", "other"), ("Ann", "own")], [("Ann", "away"), ("Bob", "wary")], [("Dan", "stale")], [("Dan", "sent")],
+                             [("Ann", "back")], [("Dan", "called"), ("Ann", "here")], [("Dan", "unsure")], [("Dan", "leaves")], [("Bob", "refused")]):
                 LIST[0] = next((LISTS[role] for _, role in together if role in LISTS), USUAL)
                 if ("Bob", "refused") in together:   # this server's own ban
                     key = (data / "keys" / "lobby-tokens.txt").read_text(encoding="utf-8").split()[0]
@@ -224,6 +233,12 @@ def run(player_exe, library, server_exe, dev_exe, port):
                     while b"down: told" not in (logs / "down.log").read_bytes() and time.monotonic() < end and playing[0][1].poll() is None:
                         time.sleep(0.2)
                     LIST[0] = LISTS["first"]
+                if ("Ann", "back") in together:   # the community server is there again, and in the list, once the player had another one
+                    end = time.monotonic() + 60
+                    while b"back: stood in" not in (logs / "back.log").read_bytes() and time.monotonic() < end and playing[0][1].poll() is None:
+                        time.sleep(0.2)
+                    LIST[0] = [("Back", False, back_at), ("Official", True, SEAT)]
+                    start("fake-back", [sys.executable, "-I", here / "fake_seat.py", tmp / "port-back", str(back)])
                 for role, p in playing:
                     roles.append(role)
                     try:

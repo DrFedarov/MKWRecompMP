@@ -101,13 +101,25 @@ void online_core_mark_online(void);
 // 1 while the setup cannot change here: in the game's process once it went online. The start screen: never.
 int online_core_setup_locked(void);
 
-// The server in use: the setting `server`. 1, and its base address in out; 0: none yet (net.h finds the official one in
-// Infinity's list and keeps it there). The setting `identity` says whose accounts it takes ("": its own).
+// The server in use: the setting `server`, unless another one stands in for it. 1, and its base address in out; 0: none yet
+// (net.h finds the official one in Infinity's list and keeps it there). The setting `identity` says whose accounts it takes ("": its own).
 int online_core_server(char *out, size_t cap);
 
 // The host's settings and log, for the core's jobs and the pages. 0 / nothing when the core is not running.
 int online_core_setting_get(const char *key, char *out, size_t cap);
 int online_core_setting_set(const char *key, const char *value);
+
+// Another server stands in for the one in the settings, which gives no answer (net.c). From online_core_stand_in on, what
+// is in use (`server`, its account, whose accounts it takes) is a copy in memory: online_core_setting_get and _set are about that
+// copy, and the settings keep the player's server and account as they are, for the next start and for older versions. It
+// ends with the start screen's core, with the game, when the player chooses a server, and when `server` in the settings changes.
+int online_core_stand_in(void);         // 1: it stands in; the caller then takes the server
+void online_core_stand_in_end(void);
+int online_core_stood_for(char *server, size_t cap);   // 1, and the base address of the player's own server, while another one stands in
+// A setting as in use, for who reads the settings without the core (the plugin in the game, its seat): get reads them.
+int online_core_in_use(int (*get)(const char *key, char *out, size_t cap), const char *key, char *out, size_t cap);
+int online_core_saved_get(const char *key, char *out, size_t cap);    // as the settings have it
+int online_core_saved_set(const char *key, const char *value);
 void online_core_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 #endif

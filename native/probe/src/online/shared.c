@@ -108,7 +108,8 @@ int shared_sign_out(const char *origin, const char *name) {
     if (text && next) {
         long got = plat_secret_get(path, PURPOSE, text, MOST);
         value(text, "v", v, sizeof v);
-        if (got > 0 && !strcmp(v, "1")) {   // (a newer version's file is not for this one to write)
+        // (a newer version's file is not for this one to write, nor one with a zero byte: what is after it would be lost)
+        if (got > 0 && (size_t)got == strlen(text) && !strcmp(v, "1")) {
             done = !without(text, origin, name, next);
             for (int i = 0; i < 5 && !done; i++) {   // a reader may have it open for a moment
                 if (i) plat_sleep_ms(TRY_MS);

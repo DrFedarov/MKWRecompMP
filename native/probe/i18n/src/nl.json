@@ -235,6 +235,7 @@
  "online.infinity_no": "Infinity laat je niet op deze server spelen.",
  "server.here": "Je bent al op die server. Zoek je vriend in het spel.",
  "server.changed": "Je server is gewijzigd",
+ "server.stands_in": "%s antwoordt niet, dus speel je voorlopig op de officiële server. Je keuze blijft bewaard: bij de volgende start probeert de mod die server opnieuw.",
  "server.unlisted": "Er is niets gewijzigd: de server om aan mee te doen is %s, en die staat niet in de serverlijst. Vertrouw je hem, typ dan het adres bij Opties > Account.",
  "server.list_down": "Er is niets gewijzigd: de server om aan mee te doen is %s, en de serverlijst kan nu niet worden gelezen. Probeer het later opnieuw.",
  "server.none": "De serverlijst is niet bereikbaar, dus er is nog geen server om op te spelen. De mod probeert het vanzelf opnieuw.",

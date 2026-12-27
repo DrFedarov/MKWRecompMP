@@ -347,6 +347,7 @@
  "server.list_down": "Nada mudou: o servidor para entrar é %s, e a lista de servidores não pode ser lida agora. Tenta mais tarde.",
  "server.none": "Não é possível aceder à lista de servidores, por isso ainda não há servidor onde jogar. O mod volta a tentar sozinho.",
  "server.none_answers": "Nenhum servidor oficial responde neste momento, por isso ainda não há servidor onde jogar. O mod volta a tentar sozinho.",
+ "server.stands_in": "%s não responde, por isso jogas no servidor oficial por agora. A tua escolha fica guardada: o mod volta a tentar esse servidor no próximo arranque.",
  "server.unlisted": "Nada mudou: o servidor para entrar é %s, que não está na lista de servidores. Se confias nele, escreve o endereço em Opções > Conta.",
  "setup.locked": "O jogo online começou com esta configuração: reinicie o jogo para a alterar.",
  "support.debug": "Modo de depuração",

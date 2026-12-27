@@ -8,6 +8,7 @@
 
 #include "plat.h"
 #include "seatapi.h"
+#include "../ui/account_text.h"
 #include "../ui/ui.h"
 #include "infinity_load.h"
 
@@ -201,6 +202,36 @@ int net_official(const char *address) {
     return r;
 }
 
+int net_older_name(const char *address, char *out, size_t cap) {
+    int officials = 0, listed = 0, at = -1;
+    if (!own_older_official(address)) return 0;
+    plat_lock_shared(&g_lock);
+    for (int i = 0; i < g_nservers; i++) {
+        listed |= !strcmp(g_servers[i].address, address);
+        if (g_servers[i].official) officials++, at = i;
+    }
+    const int found = officials == 1 && !listed;
+    if (found && out) snprintf(out, cap, "%s", g_servers[at].address);
+    plat_unlock_shared(&g_lock);
+    return found;
+}
+
+int net_same_server(const char *a, const char *b) {
+    char x[256], y[256];
+    if (!net_older_name(a, x, sizeof x)) snprintf(x, sizeof x, "%s", a);
+    if (!net_older_name(b, y, sizeof y)) snprintf(y, sizeof y, "%s", b);
+    return !strcmp(x, y);
+}
+
+int net_stand_in(char *text, size_t cap) {
+    char own[256], now[256], host[256];
+    if (cap) text[0] = 0;
+    if (!online_core_stood_for(own, sizeof own) || !online_core_server(now, sizeof now) || net_same_server(own, now)) return 0;
+    mkwmp_server_host(own, host, sizeof host);
+    snprintf(text, cap, TR("server.stands_in", "%s doesn't answer, so you play on the official server for now. Your choice is kept: the mod asks that server again at the next start."), host);
+    return 1;
+}
+
 // The nearest official server that answered. 0: none, or the list can't be read now.
 static int nearest(char *out, size_t cap) {
     int found = 0;
@@ -331,6 +362,13 @@ int net_server_own(const char *server) {
 
 int net_choosing(void) { return plat_load(&g_choosing); }
 
+static int is_silent(const char *base) {
+    plat_lock_shared(&g_lock);
+    const int silent = !strcmp(g_silent, base);
+    plat_unlock_shared(&g_lock);
+    return silent;
+}
+
 // base is the server from here on. st: its answer.
 static void take(const char *base, const SeatApiStatus *st, int typed) {
     own_select(base, st->identity);
@@ -374,8 +412,10 @@ static void choose_job(void *arg) {
             LOG("server: %s is not taken (%d %s)", base, r.status, r.code);
             net_note_set(r.status ? TR("inf.e.not_ours", "That server isn't one for this game.") : TR("inf.e.address_offline", "No server answers there."), 1);
         } else {
-            int here = net_is_playing() && !strcmp(now, base), locked = online_core_setup_locked();
+            const int stood = online_core_stood_for(NULL, 0), locked = online_core_setup_locked();
+            const int here = net_is_playing() && !strcmp(now, base) && !stood;
             named(base, &st, name, sizeof name);
+            online_core_stand_in_end();   // the player's own choice: it goes to the settings
             take(base, &st, typed);
             LOG("server: %s (%s) is chosen", base, st.name);
             net_note_set(here ? TR("server.here", "You are on that server already. Look for your friend in the game.") : NULL, 0);
@@ -417,6 +457,17 @@ static int is_listed(Infinity *inf, const char *base) {
     return found;
 }
 
+// The player is where they want to go: nothing changes.
+static void stay(const char *now) {
+    char typed[256] = "";
+    if (online_core_stood_for(NULL, 0)) {   // it only stands in, and goes on so
+        net_note_set(net_is_playing() ? TR("server.here", "You are on that server already. Look for your friend in the game.") : NULL, 0);
+        return;
+    }
+    online_core_setting_get("server_typed", typed, sizeof typed);
+    net_choose(now, !strcmp(typed, now));
+}
+
 static void led_to(Infinity *inf, const char *address) {
     char now[256];
     net_note_set(NULL, 0);
@@ -425,11 +476,10 @@ static void led_to(Infinity *inf, const char *address) {
         net_note_set(TR("inf.e.address", "That isn't a server address."), 1);
         return;
     }
-    if (online_core_server(now, sizeof now) && !strcmp(now, g_led)) {   // nothing changes
-        char typed[256] = "";
+    // (under a name that the official server had before, the list says first where it is)
+    if (online_core_server(now, sizeof now) && !strcmp(now, g_led) && !own_older_official(now)) {
         g_led[0] = 0;
-        online_core_setting_get("server_typed", typed, sizeof typed);
-        net_choose(now, !strcmp(typed, now));
+        stay(now);
         return;
     }
     g_led_at = plat_ms();
@@ -437,12 +487,17 @@ static void led_to(Infinity *inf, const char *address) {
 }
 
 static void led_on(Infinity *inf, int error) {
-    char to[256], shown[128], text[640];
+    char to[256], now[256], shown[128], text[640];
     if (!g_led[0]) return;
     snprintf(to, sizeof to, "%s", g_led);
     g_led[0] = 0;
-    if (!error && is_listed(inf, to)) {
-        net_choose(to, 0);
+    // a friend's older version may call the official server what it was called before: it is the one of the list
+    const int listed = !error && (net_older_name(to, to, sizeof to) || is_listed(inf, to)), used = online_core_server(now, sizeof now);
+    if (listed || (error && used && !strcmp(now, to))) {
+        if (used && !strcmp(now, to)) stay(now);
+        else if (used && net_same_server(now, to) && !is_silent(now))
+            net_note_set(net_is_playing() ? TR("server.here", "You are on that server already. Look for your friend in the game.") : NULL, 0);
+        else net_choose(to, 0);
         return;
     }
     snprintf(shown, sizeof shown, "%.120s", to);
@@ -450,7 +505,7 @@ static void led_on(Infinity *inf, int error) {
     if (error) snprintf(text, sizeof text, TR("server.list_down", "Nothing was changed: the server to join is %s, and the server list can't be read right now. Try again later."), shown);
     else snprintf(text, sizeof text, TR("server.unlisted", "Nothing was changed: the server to join is %s, which isn't in the server list. If you trust it, type its address in Options > Account."), shown);
     net_note_set(text, 1);
-    ui_toast(MKW_UI_TONE_WARN, "server", "MKWRecompMP", text);
+    ui_toast(MKW_UI_TONE_WARN, "join", "MKWRecompMP", text);   // (its own: what is said of the server in use doesn't replace it)
 }
 
 // ---- the server in use, at the start and while the list is wanted (list_wanted). The worker's.
@@ -487,7 +542,7 @@ void net_follow(void) { online_core_post(follow_job, NULL); }
 // The list was read, and its servers asked.
 static void settle_job(void *arg) {
     (void)arg;
-    char now[256], silent[256], typed[256] = "", best[256], name[200];
+    char now[256], typed[256] = "", best[256], text[640];
     SeatApiStatus st;
     SeatApiResult r;
     if (plat_load(&g_choosing)) return;   // the player chose, and is next
@@ -495,13 +550,12 @@ static void settle_job(void *arg) {
     const int have = online_core_server(now, sizeof now);
     if (have) {
         plat_lock_shared(&g_lock);
-        snprintf(silent, sizeof silent, "%s", g_silent);
         const int failed = g_list_failed;
         plat_unlock_shared(&g_lock);
         const int recall = plat_load(&g_recall) && !failed;
         if (recall) plat_store(&g_recall, 0);
-        if (strcmp(silent, now) && !recall) return;
-        if (follow(now) || failed) return;
+        if (!is_silent(now) && !recall) return;
+        if (follow(now) || failed || online_core_setup_locked()) return;   // (once the game went online its server is fixed)
         online_core_setting_get("server_typed", typed, sizeof typed);
         Infinity *inf = net_hold();
         if (!inf) return;
@@ -515,15 +569,11 @@ static void settle_job(void *arg) {
     }
     char again[256];   // the Launcher or a page may have written one meanwhile
     if (plat_load(&g_choosing) || online_core_server(again, sizeof again) != have || (have && strcmp(again, now))) return;
-    named(best, &st, name, sizeof name);
+    if (have && !online_core_stand_in()) return;   // the player's server and account stay in the settings
     take(best, &st, 0);
-    if (!have) {
-        LOG("server: the official one of Infinity's list, %s, is the first", best);
-    } else {
-        LOG("server: %s doesn't answer and isn't in Infinity's list any more: %s, the official one, takes its place", now, best);
-        if (online_core_setup_locked()) ui_toast(MKW_UI_TONE_INFO, "setup-next", name, mkwmp_setup_locked_text());
-        else ui_toast(MKW_UI_TONE_INFO, "server", TR("server.changed", "Your server has changed"), name);
-    }
+    if (!have) LOG("server: the official one of Infinity's list, %s, is the first", best);
+    else LOG("server: %s doesn't answer and isn't in Infinity's list now: %s, the official one, stands in for it until the next start", now, best);
+    if (net_stand_in(text, sizeof text)) ui_toast(MKW_UI_TONE_WARN, "server", "MKWRecompMP", text);   // (nothing to say of a new name)
     online_core_reload();
     friendsvc_wake();
     ui_invalidate();
@@ -534,10 +584,7 @@ static int list_wanted(void) {
     char now[256];
     if (!online_core_running()) return plat_load(&g_first);
     if (!online_core_server(now, sizeof now) || plat_load(&g_recall)) return 1;
-    plat_lock_shared(&g_lock);
-    const int silent = !strcmp(g_silent, now);
-    plat_unlock_shared(&g_lock);
-    return silent;
+    return is_silent(now);
 }
 
 // ---- what Infinity tells

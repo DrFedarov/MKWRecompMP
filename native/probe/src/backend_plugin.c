@@ -52,6 +52,7 @@
 #include "launcher.h"
 #include "log.h"
 #include "nnssl.h"
+#include "online/core.h"         // the settings as in use
 #include "online/friendsvc.h"    // native mode: the friends list the game's own friend list reads
 #include "online/net.h"          // Infinity: who plays
 #include "online/own.h"          // whose the PIN in the settings is
@@ -222,6 +223,9 @@ static int has_settings(const MkwPluginApi *api) {
     return api->size >= offsetof(MkwPluginApi, setting_set) + sizeof api->setting_set && api->setting_get;
 }
 
+// A setting as in use: another server may stand in for the player's own (online/core.h).
+static int setting_in_use(const char *key, char *out, size_t cap) { return online_core_in_use(g_api->setting_get, key, out, cap); }
+
 static void game_exiting(void *user) {
     (void)user;
     // the devices closed before the process goes: the webcam, then the microphone and output (the relay is left)
@@ -247,19 +251,19 @@ static int g_camera;           // use_camera ran: the camera was installed for a
 // What a decision reads, as one string: what the player can change in the mod's pages (the server, whose accounts it
 // takes, the account). Kept in memory only, never logged (the PIN is in it).
 enum { SETUP_KEY_MAX = 900 };
-static void setup_key(const MkwPluginApi *api, char *out, size_t cap) {
+static void setup_key(char *out, size_t cap) {
     static const char *const keys[] = {"server", "identity", "pin_name", "pin", "consent18"};
     char v[256] = "", server[256] = "", name[64] = "";
-    api->setting_get("server", server, sizeof server);
-    api->setting_get("pin_name", name, sizeof name);
-    api->setting_get("pin", v, sizeof v);
-    const int here = own_pin_is_for(api->setting_get, server, name, v);
+    setting_in_use("server", server, sizeof server);
+    setting_in_use("pin_name", name, sizeof name);
+    setting_in_use("pin", v, sizeof v);
+    const int here = own_pin_is_for(setting_in_use, server, name, v);
     memset(v, 0, sizeof v);
     net_player(v, sizeof v);
     size_t n = (size_t)snprintf(out, cap, "%s\x1f%d\x1f", v, here);
     for (size_t i = 0; i < sizeof keys / sizeof keys[0] && n + 1 < cap; i++) {
         v[0] = 0;
-        api->setting_get(keys[i], v, sizeof v);
+        setting_in_use(keys[i], v, sizeof v);
         int w = snprintf(out + n, cap - n, "%s\x1f", v);
         if (w < 0) break;
         n += (size_t)w < cap - n ? (size_t)w : cap - n - 1;
@@ -269,12 +273,12 @@ static char g_decided_key[SETUP_KEY_MAX];   // setup_key at the last decision
 
 static int decide_settings(const MkwPluginApi *api) {
     char consent[8] = "", server[256] = "", identity[256] = "", pin[MKWMP_PIN_MAX] = "", pin_name[64] = "", voice[8] = "";
-    api->setting_get("consent18", consent, sizeof consent);
-    api->setting_get("server", server, sizeof server);
-    api->setting_get("pin", pin, sizeof pin);
-    api->setting_get("pin_name", pin_name, sizeof pin_name);
-    api->setting_get("identity", identity, sizeof identity);
-    if (!identity[0] && !own_pin_is_for(api->setting_get, server, pin_name, pin)) {   // the Launcher changed the server alone
+    setting_in_use("consent18", consent, sizeof consent);
+    setting_in_use("server", server, sizeof server);
+    setting_in_use("pin", pin, sizeof pin);
+    setting_in_use("pin_name", pin_name, sizeof pin_name);
+    setting_in_use("identity", identity, sizeof identity);
+    if (!identity[0] && !own_pin_is_for(setting_in_use, server, pin_name, pin)) {   // the Launcher changed the server alone
         mkwmp_log("plugin: the account in the settings is another server's: it is not used on this one");
         pin_name[0] = 0;
         memset(pin, 0, sizeof pin);
@@ -283,7 +287,7 @@ static int decide_settings(const MkwPluginApi *api) {
     int infinity = net_plays_with_infinity(identity, pin_name), ready;
     if (infinity) ready = net_player_wait(pin_name, sizeof pin_name, 1000);
     else ready = !strcmp(consent, "1") && seatapi_name_ok(pin_name) && seatapi_pin_ok(pin);
-    setup_key(api, g_decided_key, sizeof g_decided_key);
+    setup_key(g_decided_key, sizeof g_decided_key);
     int voice_on = api->setting_get("voice", voice, sizeof voice) && !strcmp(voice, "1");   // off until turned on
     // The gamertag, not the game's profile name.
     const char *name = pin_name;
@@ -308,7 +312,7 @@ static int decide_settings(const MkwPluginApi *api) {
     if (!infinity) snprintf(c.pin, sizeof c.pin, "%s", pin);
     memset(pin, 0, sizeof pin);
     c.voice = voice_on;
-    c.setting_get = api->setting_get;
+    c.setting_get = setting_in_use;
     c.setting_set = api->setting_set;
     // presence and the friends list (their changes are logged, not shown in the game): started once the mode is known
     // (seatd_watch_friends below), because in native mode the mod's own friends service holds both
@@ -327,7 +331,7 @@ static int decide_settings(const MkwPluginApi *api) {
 // the server or the account in the game; it has not gone online yet). On the game's thread.
 static int setup_changed(void) {
     char now[SETUP_KEY_MAX];
-    setup_key(g_api, now, sizeof now);
+    setup_key(now, sizeof now);
     int changed = strcmp(now, g_decided_key) != 0;
     memset(now, 0, sizeof now);
     return changed;
@@ -410,7 +414,7 @@ static void use_camera(const MkwPluginApi *api, uint32_t api_version) {
         .game_version = api->game_version,
         .native_image_create = v3 ? api->native_image_create : NULL,
         .native_image_touch = v3 ? api->native_image_touch : NULL,
-        .setting_get = has_settings(api) ? api->setting_get : NULL,
+        .setting_get = has_settings(api) ? setting_in_use : NULL,
         .mod_dir = api->mod_dir,
         .online = voice_is_online,
         .friends = friends_accounts,

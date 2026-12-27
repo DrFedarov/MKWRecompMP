@@ -235,6 +235,7 @@
  "online.infinity_no": "Infinity no te deja jugar en este servidor.",
  "server.here": "Ya estás en ese servidor. Busca a tu amigo en el juego.",
  "server.changed": "Tu servidor ha cambiado",
+ "server.stands_in": "%s no responde, así que por ahora juegas en el servidor oficial. Tu elección se conserva: el mod vuelve a preguntar a ese servidor en el próximo inicio.",
  "server.unlisted": "No se ha cambiado nada: el servidor al que unirse es %s, que no está en la lista de servidores. Si confías en él, escribe su dirección en Opciones > Cuenta.",
  "server.list_down": "No se ha cambiado nada: el servidor al que unirse es %s y ahora no se puede leer la lista de servidores. Inténtalo más tarde.",
  "server.none": "No se puede acceder a la lista de servidores, así que todavía no hay servidor en el que jugar. El mod lo vuelve a intentar solo.",
