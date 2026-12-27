@@ -2,6 +2,20 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
+## 2.1.0 — 2026-12-26
+
+**Not required**: 2.0.21 keeps playing online, on the same servers and in the same races. The game's own part (course vote, VR, anti-cheat, network) is unchanged.
+- **Accounts, friends and the server list through the [Infinity SDK](https://github.com/InfinityMP/infinity-sdk)** (a submodule, `infinity-sdk`). Same gamertag, friends and VR. Whoever 2.0.x or the Infinity Launcher signed in on this computer is signed in; otherwise it takes one sign-in with Discord in Options > Account. Going back to 2.0.21 works: the account and the settings are where it was.
+- **Invitations**: Friends has Invite (to the server you play on) and Join (theirs), and a message says when a friend invites you.
+- **Servers with accounts of their own** work as before, with the gamertag and PIN you have there. That PIN goes to that server alone. A new player starts on the official server, as before; Options > Account > Advanced has the list, the official servers first and then the nearest, and takes the address of any other.
+- **The game takes a seat with a pass made for that server and this game**, renewed by itself. If you sign out or change accounts while you play, you play on as who you were, and the mod says that it counts from the game's next start.
+- **NAT check on the port that the server names** (`natPort` in the seat's answer), 10025 when it names none. The probes went to 10025 always, so a server on another port failed the check.
+- **The updater and the bug report are the SDK's.** Updates are checked as before: the signed `SHA256SUMS`, then the package. On Linux the updater is a program now (`mkwmp-updater`, started by `mkwmp-updater.sh`) and needs no openssl or python3.
+- **New files in the mod's folder**: `infinity.dll` / `libinfinity.so` (Infinity's library), `mkwmp-updater`, `licenses/infinity-licenses.txt`.
+- **No longer in the mod**: deleting an Infinity account and its PIN page (Infinity's site has the account), and sending a report about a player with an Infinity account (Report Abuse shows the way to Infinity's Discord). On a server with accounts of its own both are where they were.
+- **Server: built on [npln-protocol](https://github.com/anarqz/npln-protocol) and NobodyPlaysLonelyNow 031e88e.** It opens the files of 2.0.21, and 2.0.21 opens its files again. It takes an Infinity sign-in only when that was made for this game, or by a mod from before that, and it lists itself through Beholder's v2 API only. `server beholder` is gone: [Beholder](https://github.com/InfinityMP/beholder) has its own repository. `server seat` and `server lobby` run apart must be updated together.
+- **The PS5 build** (`builtin-plugin.json`) compiles without Infinity's library, which the console can't load: there it plays only on servers with accounts of their own. Use 2.0.21 there until there is a library for it.
+
 ## 2.0.21 — 2026-12-23
 
 The same mod as 2.0.21-rc.1 (Alpha), released as stable. **Required online**: a 2.0.19 or 2.0.20 player still switches Classic VS per race and would load a different race than the others, so servers set `[seats] min_mod_version = "2.0.21"`.

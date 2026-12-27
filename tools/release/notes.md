@@ -1,3 +1,24 @@
+**MKWRecompMP 2.1.0**: invite your friends to your server, and one Infinity account for everything.
+
+**Playing online**
+
+- **Invite and join friends.** Friends now has **Invite**, to the server you play on, and **Join**, to go where a friend plays. The mod tells you when someone invites you.
+- **Your account is Infinity's.** Same gamertag, friends and VR. If you already play online on this computer, or start the game from the Infinity Launcher, you're signed in. If the mod asks, sign in once with Discord in **Mods › MKWRecompMP › Options › Account**.
+- **Community servers work as before**, also those with their own gamertags and PINs.
+
+**Updating**
+
+- **This update is optional.** 2.0.21 still plays online, on the same servers and in the same races as this one. If you go back to it, your account is where it was.
+- **Deleting your Infinity account** is now on Infinity's site, not in the mod.
+- **Reporting a player** with an Infinity account now goes through Infinity's Discord. Report Abuse takes you there.
+
+**Hosting a server?**
+
+- **Your files carry over**: gamertags, friends, VR and records. Going back to 2.0.21 works too.
+- **If you run `server seat` and `server lobby` apart, update both together.**
+- **`server beholder` is gone.** To run your own server directory, use [Beholder](https://github.com/InfinityMP/beholder).
+
+---
 **MKWRecompMP 2.0.21**: intermissions are back, and Random should pick a full course for 3 laps.
 
 **Playing online**
