@@ -51,7 +51,7 @@ updater, the README's links and the server's image pass them by (never "Latest")
    asset of the first release that needs it; later ones name that same address.
 2. `ps5/build/build.sh` with your own `.nup`, and try the package on a PS5. It also leaves Infinity's library where `make.py`
    takes it from.
-3. Commit and push. `tools/release/ps5.ps1 [-Tools <the ready Linux>]` makes the installer, signs `SHA256SUMS`, and puts them into
+3. Commit and push. `tools/release/ps5.ps1 [-Tools <the ready Linux>]` makes the installers (Windows and Linux), signs `SHA256SUMS`, and puts them into
    a **draft**, with the notes of `tools/release/ps5-notes.md`. `-DryRun` uploads nothing.
 4. Install with the draft's own files, then `tools/release/ps5.ps1 -Publish`.
 

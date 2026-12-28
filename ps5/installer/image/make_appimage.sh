@@ -10,6 +10,8 @@ HERE=$(cd "$(dirname "$0")/.." && pwd) ROOT=$(cd "$(dirname "$0")/../../.." && p
 NAME=MKWRecompMP-PS5-Setup
 PROOT=https://github.com/proot-me/proot/releases/download/v5.5.0/proot
 PROOT_SHA=db185300a9daabbce86aca7632d8c7fdc4249f6f153171954013b70c5f491ec0
+PROOT_LICENSE=https://raw.githubusercontent.com/proot-me/proot/v5.5.0/COPYING
+PROOT_LICENSE_SHA=8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643
 RUNTIME=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 RUNTIME_SHA=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 BOX=$(command -v podman || command -v docker) || { echo "podman or docker is needed" >&2; exit 2; }
@@ -25,6 +27,7 @@ cp "$ROOT/ps5/port/recomp/versions.py" "$S/data/port/recomp/"
 cp "$ROOT"/assets/launcher/Art/{logo,step-server,step-game,step-online,step-done}.png "$ROOT/assets/launcher/mkwmp-256.png" "$S/art/"
 get() { curl -fsSL -o "$3" "$1"; echo "$2  $3" | sha256sum -c --quiet; }
 get "$PROOT" "$PROOT_SHA" "$S/proot"; chmod 755 "$S/proot"
+get "$PROOT_LICENSE" "$PROOT_LICENSE_SHA" "$S/data/LICENSE.proot"
 get "$RUNTIME" "$RUNTIME_SHA" "$C/runtime"
 
 cat > "$S/Containerfile" <<'EOF'

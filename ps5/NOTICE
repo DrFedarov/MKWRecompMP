@@ -49,6 +49,10 @@ Linked into the title from the Infinity SDK (../infinity-sdk, MIT): its library,
 ring and the other crates in its Cargo.lock, under the MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0 and
 CDLA-Permissive-2.0 licenses.
 
+In the installer for Linux (the .AppImage), beside this folder's own programs: PRoot 5.5.0, GPL-2.0-or-later, unmodified (source:
+https://github.com/proot-me/proot/tree/v5.5.0; its COPYING is in the AppImage), the AppImage runtime (MIT), the Noto fonts (SIL
+Open Font License 1.1), and Python and Tcl/Tk with the libraries they use, from Ubuntu 22.04.
+
 Third-party code in its own folder keeps its own license file there: Dear ImGui, bc7enc, nxformat, MihawkGen,
 AMD FidelityFX, Roboto, Nunito (SIL Open Font License 1.1: port/runtime/ui/fonts/LICENSE-Nunito.txt),
 nvsass-disassembler and DocumentSASS.

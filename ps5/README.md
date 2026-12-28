@@ -9,11 +9,13 @@ game here, no keys, and nothing that removes a copy protection.
 
 ## Install
 
-1. Download `MKWRecompMP-PS5-Setup.exe` from the newest [PS5 release](https://github.com/anarqz/MKWRecompMP/releases?q=ps5) and
-   open it on a Windows 10 or 11 PC.
+1. Download the installer from the newest [PS5 release](https://github.com/anarqz/MKWRecompMP/releases?q=ps5) and open it on a PC:
+   - **Windows** 10 or 11: `MKWRecompMP-PS5-Setup.exe`
+   - **Linux** (64-bit Intel or AMD: Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3.5 or newer): `MKWRecompMP-PS5-Setup.AppImage`. If
+     it doesn't open, allow it to run first: right-click > Properties, or `chmod +x MKWRecompMP-PS5-Setup.AppImage`.
 2. Type your PS5's IP address. It shows what is on the PS5: whether ShadowMountPlus runs, which version is installed, whether
    your game is there.
-3. Choose your `.nup`.
+3. Choose your `.nup`, or have it copied from the PS5 when it is there already.
 4. Press Install, and leave it. It builds the package from your game, sends both to the PS5 and has ShadowMountPlus add the title.
    If the game is open on the PS5, it asks you to close it.
 
@@ -24,9 +26,11 @@ A newer version is installed the same way, in minutes: your game, saves and sett
 **Why does my PC build it?** The package has the game's own code in it, translated for the PS5. Nobody may hand that out, so each
 player's PC makes it from their own copy. Never share the package you built.
 
-**What it puts on your PC.** The build runs in a small Linux of its own (WSL), `MKWRecompMP-PS5`: a 400 MB download, about 10 GB
-once built. If WSL is off, Windows asks for your permission to turn it on, and may need a restart. To take all of it away:
-`wsl --unregister MKWRecompMP-PS5`, and delete `%LOCALAPPDATA%\MKWRecompMP-PS5`.
+**What it puts on your PC.** The build runs in a small Linux of its own: a 400 MB download, about 9 GB once built.
+
+- On Windows that is WSL's `MKWRecompMP-PS5`. If WSL is off, Windows asks for your permission to turn it on, and may need a restart.
+  To take all of it away: `wsl --unregister MKWRecompMP-PS5`, and delete `%LOCALAPPDATA%\MKWRecompMP-PS5`.
+- On Linux it is the folder `~/.local/share/MKWRecompMP-PS5`: no root, nothing installed. To take all of it away, delete the folder.
 
 **What it puts on your PS5.** `/data/homebrew/PPSA99180.ffpkg` and the folder `/data/homebrew/PPSA99180/mkwmp/` (your game file,
 saves and settings). It deletes nothing of yours: another game file that was there is kept beside it as `.old`.
@@ -35,7 +39,7 @@ saves and settings). It deletes nothing of yours: another game file that was the
 
 | | |
 |---|---|
-| `installer/` | the installer: `app.py` (the window), `console.py` (the PS5: FTP and ShadowMountPlus), `builder.py` (the PC: WSL and the build), `make.py` (makes the `.exe`), `image/` (makes the ready Linux), `tests/` |
+| `installer/` | the installer: `app.py` (the window), `console.py` (the PS5: FTP and ShadowMountPlus), `builder.py` (the build on the PC), `machine.py` (what differs between Windows and Linux), `make.py` (makes the `.exe` and the `.AppImage`), `image/` (makes the ready Linux), `tests/` |
 | `build/` | `build.sh`: a `.nup` to `PPSA99180.ffpkg`. `toolchain.sh`: the tools it needs, on a Linux of yours |
 | `toolchain/` | the PS5 compiler, libraries and Vulkan driver, and how the title is linked |
 | `port/` | the game's port: the recompiler (`recomp/`), the shader translator (`sm86/`, `tools/shaders/`) and what the game runs on (`runtime/`) |
@@ -50,15 +54,17 @@ On Ubuntu 24.04 as root (WSL is fine), once: `bash ps5/build/toolchain.sh` (abou
 
     bash ps5/build/build.sh "/path/to/your game.nup"        # -> /work/out/PPSA99180.ffpkg
 
-It copies the tree to `/work` and makes again only what changed. The installer, on Windows (Python 3.12 or newer):
+It copies the tree to `/work` and makes again only what changed. The installer, on Windows (Python 3.10 or newer; with WSL and podman in it for the `.AppImage`):
 
     pip install pyinstaller backports.zstd
     python -m unittest discover ps5/installer/tests         # against a stand-in PS5, no console needed
     python ps5/installer/make.py --source                   # what app.py needs to run from the folder
     python ps5/installer/app.py
-    python ps5/installer/make.py                            # -> ps5/installer/dist/MKWRecompMP-PS5-Setup.exe
+    python ps5/installer/make.py                            # -> ps5/installer/dist/MKWRecompMP-PS5-Setup.exe and .AppImage
 
-`python ps5/installer/app.py --shots <folder>` takes a picture of each page. Releases: `tools/release/README.md`, "PS5 release".
+`python ps5/installer/app.py --shots <folder>` takes a picture of each page, and `--go <address> <game.nup>` presses the buttons
+by itself; `tests/fake_ps5.py` is a PS5 to try it on. A program that starts the installer may name the game file, or its folder, as
+the argument. Releases: `tools/release/README.md`, "PS5 release".
 
 ## Licence
 

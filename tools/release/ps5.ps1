@@ -1,12 +1,12 @@
 # The PS5's release, apart from the PC's (tools/release/README.md, "PS5 release").
 #
-#   tools/release/ps5.ps1 [-Tools <mkwrecompmp-ps5-tools-N.tar.gz>] [-DryRun]   makes the installer and a signed DRAFT, which
+#   tools/release/ps5.ps1 [-Tools <mkwrecompmp-ps5-tools-N.tar.gz>] [-DryRun]   makes the installers and a signed DRAFT, which
 #                                                                              only the repository's own people see
 #   tools/release/ps5.ps1 -Publish                                             a second call: makes that draft public
 #
 # Tag ps5-v<VERSION>, never "Latest": the mod's updater, the README's links and the server's image follow the PC's releases.
 # -Tools: the ready Linux, for the release that tools.json's address names. Needs Python with pyinstaller, backports.zstd and
-# cryptography, the release key (as release.ps1), WSL with Infinity's library built, and gh signed in.
+# cryptography, the release key (as release.ps1), WSL with Infinity's library built and podman, and gh signed in.
 param([string]$Tools, [string]$Python = 'python', [switch]$Publish, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $github = 'anarqz/MKWRecompMP'
@@ -27,7 +27,7 @@ if ($there -and -not $there.isDraft) { throw "$tag is already published: a versi
 $spec = Get-Content -LiteralPath "$repo/ps5/installer/tools.json" -Raw | ConvertFrom-Json
 $image = Split-Path $spec.url -Leaf
 $carries = $spec.url -like "*/download/$tag/*"      # this release is the one that has the ready Linux
-$want = @('MKWRecompMP-PS5-Setup.exe', 'SHA256SUMS', 'SHA256SUMS.sig') + @(if ($carries) { $image }) | Sort-Object
+$want = @('MKWRecompMP-PS5-Setup.exe', 'MKWRecompMP-PS5-Setup.AppImage', 'SHA256SUMS', 'SHA256SUMS.sig') + @(if ($carries) { $image }) | Sort-Object
 
 if ($Publish) {
     if (-not $there) { throw "there is no draft $tag" }
@@ -52,7 +52,7 @@ if ($carries) {
 & $Python ps5/installer/make.py
 if ($LASTEXITCODE -ne 0) { throw 'make.py failed' }
 $dist = "$repo/ps5/installer/dist"
-$files = @("$dist/MKWRecompMP-PS5-Setup.exe") + @(if ($carries) { (Resolve-Path -LiteralPath $Tools).Path })
+$files = @("$dist/MKWRecompMP-PS5-Setup.exe", "$dist/MKWRecompMP-PS5-Setup.AppImage") + @(if ($carries) { (Resolve-Path -LiteralPath $Tools).Path })
 $key = if ($env:MKWMP_RELEASE_KEY) { $env:MKWMP_RELEASE_KEY } else { Join-Path $HOME '.mkwmp/release-ed25519.key' }
 Push-Location -LiteralPath $dist
 try { & $Python -I "$repo/tools/release/sign_sums.py" "ps5-$version" $key @files; if ($LASTEXITCODE -ne 0) { throw 'sign_sums.py failed' } } finally { Pop-Location }

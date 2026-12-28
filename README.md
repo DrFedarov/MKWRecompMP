@@ -110,7 +110,7 @@ The step-by-step guide, including how to move over from the old MKWMP launcher w
 
 ### On a PS5
 
-With a PS5 that runs homebrew and your own copy of the game, **`MKWRecompMP-PS5-Setup.exe`** does the rest from a Windows PC: it looks at the console, builds the title from your copy, sends it and installs it. **[Play on a PS5](ps5/README.md)**.
+With a PS5 that runs homebrew and your own copy of the game, the PS5 installer does the rest from a PC with Windows or Linux: it looks at the console, builds the title from your copy, sends it and installs it. **[Play on a PS5](ps5/README.md)**.
 
 ## Host your own server
 

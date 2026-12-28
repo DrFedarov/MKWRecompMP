@@ -7,7 +7,7 @@ What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP
 - **The PS5 build has Infinity**: accounts, friends, invitations and the server list, as on a PC, with the SDK's library linked into the title (`infinity-sdk/ps5`) and its account page. Players sign in once on the console, with their phone: the page shows a large QR code and the code to compare, waits, and goes on by itself. The console's browser is never opened for it. Tried on a PS5.
 - **The Online tab has everything**: Account first (with where you stand: your seat, or why online play is off), then Friends, Current Lobby and Voice & Camera, then the mod's own options (Notifications, Anti-cheat, What's New, Support, About, Infinity). Status is gone as an entry of its own: Account says it. Mods > MKWRecompMP > Options is as before. In the game, a message that names a page says "Online > Account".
 - **Voice & Camera is one page**: the room and who is talking first, then the settings. It isn't there on the PS5, which has neither.
-- **An installer for the PS5** (`ps5/`, released on its own as `ps5-v<version>`): it asks for the console's address and your copy of the game, shows what is on the console, builds the title on your PC, sends both and has ShadowMountPlus add it. The PS5 port's source is in this repository now.
+- **An installer for the PS5**, for a PC with Windows or Linux (`ps5/`, released on its own as `ps5-v<version>`): it asks for the console's address and your copy of the game, shows what is on the console, builds the title on your PC, sends both and has ShadowMountPlus add it. The PS5 port's source is in this repository now.
 - **The Infinity SDK is 76a21aa**, for its PS5 library and the sign-in on a phone.
 
 ## 2.1.0 — 2026-12-26
