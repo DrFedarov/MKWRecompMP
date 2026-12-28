@@ -51,6 +51,7 @@ DXGI hook, talks to the (now retired) MKWMP launcher with the mod's own HTTP, an
 | Dear ImGui 1.91.8 (Omar Cornut and contributors) | compiled into `mkwmp.dll` / `mkwmp.so` (`native/probe/third_party/imgui`, unmodified) | MIT (`native/probe/third_party/imgui/LICENSE.txt`) |
 | Nunito font (The Nunito Project Authors) | embedded in `mkwmp.dll` / `mkwmp.so` (`native/probe/third_party/fonts`, unmodified) | SIL Open Font License 1.1 (`native/probe/third_party/fonts/Nunito-LICENSE.txt`) |
 | Mbed TLS 3.6.8 (Trusted Firmware / Arm and contributors) | compiled into the PS5 build only (fetched by `native/probe/build_builtin.py`, pinned by SHA-256) | Apache-2.0 |
+| Infinity's library, with Rust's standard library, rustls, ring and other crates (`infinity-sdk/Cargo.lock`) | linked into the PS5 build; beside the mod on a PC | MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0 or CDLA-Permissive-2.0 (each crate's own license) |
 | Mozilla's CA root certificates (curl's extract, 2026-11-05) | compiled into the PS5 build only (fetched by `native/probe/build_builtin.py`, pinned by SHA-256) | MPL-2.0 |
 | Rust crates (tokio, axum, reqwest, rustls, ed25519-dalek, serde and others) | the server | MIT and/or Apache-2.0 (each crate's own license; `cargo about` / `Cargo.lock` lists them) |
 

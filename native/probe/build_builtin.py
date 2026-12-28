@@ -15,7 +15,9 @@ script writes from build_plugin.py's lists, so a new source of the plugin is pic
     controller fix, no camera or voice library (plat_dl_open answers NULL on the console);
   - the platform: plat_net_posix.c for sockets, and for the PS5 plat_ps5.c (no /proc, no dlopen), plat_secret_ps5.c
     (random bytes, files, the console's browser), plat_http_ps5.c and plat_tls_mbedtls.c (HTTPS and the ghost
-    transfers' TLS over mbedTLS, with Mozilla's roots embedded: the console gives a homebrew title neither).
+    transfers' TLS over mbedTLS, with Mozilla's roots embedded: the console gives a homebrew title neither);
+  - Infinity's library: on the PS5 the host links it into the same executable (INFINITY_LINKED), built from this
+    repository's infinity-sdk with its ps5/build.py. On a PC it is loaded as ever.
 
 It also fetches what the PS5 build compiles but this repository does not carry, each pinned by its SHA-256, into
 build/builtin/ (ignored by git): mbedTLS (Apache-2.0) and curl's extract of Mozilla's CA roots (MPL-2.0), turned
@@ -40,8 +42,8 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
-from build import DEFINES, INCLUDES, source  # noqa: E402
-from build_plugin import BACKEND, PLUGIN_ONLY, SDK_PARTS, core  # noqa: E402
+from build import DEFINES, INCLUDES, SDK, source  # noqa: E402
+from build_plugin import BACKEND, PLUGIN_ONLY, SDK_PARTS, core, parts  # noqa: E402
 
 SRC = HERE / "src"
 OUT = HERE / "build" / "builtin"
@@ -54,15 +56,16 @@ CACERT = ("2026-11-05", "https://curl.se/ca/cacert-2026-11-05.pem",
 
 # PLUGIN_ONLY files the console build leaves out, and why (winepad.c stays, a no-op outside Wine)
 NOT_BUILT_IN = {
-    # The mod updates with the title; the bug report (a zip on the Desktop) is a PC's, and page_support.c leaves it out
-    # under MKWMP_BUILTIN; Infinity's page needs its library, which the console doesn't load (online/net.c says so):
-    # online/sdk_none.c answers for them
-    **{s: "the Infinity SDK's parts are a PC's" for s in SDK_PARTS},
+    # The mod updates with the title (online/sdk_none.c answers for the updater); the bug report (a zip on the Desktop) is
+    # a PC's, and page_support.c leaves it out under MKWMP_BUILTIN. Infinity's account page is built in.
+    **{s: "the Infinity SDK's updater and bug report are a PC's" for s in SDK_PARTS if s not in parts.PARTS["page"]},
     "online/perflog.c": "the performance log is a PC's",
 }
 COMMON = ["plat_net_posix.c", "ingame_none.c", "online/sdk_none.c"]
-PS5 = ["plat_ps5.c", "plat_secret_ps5.c", "plat_http_ps5.c", "http_parse.c", "plat_tls_mbedtls.c"]
-LINUX = ["plat_posix.c", "plat_http_posix.c", "plat_tls_posix.c", "plat_secret_posix.c"]
+PS5 = ["plat_ps5.c", "plat_secret_ps5.c", "plat_http_ps5.c", "http_parse.c", "plat_tls_mbedtls.c",
+       *parts.SYSTEM["ps5"]["sources"]]
+LINUX = ["plat_posix.c", "plat_http_posix.c", "plat_tls_posix.c", "plat_secret_posix.c",
+         *parts.SYSTEM["linux"]["sources"]]
 
 
 def fetch(url, sha256, dest):
@@ -144,7 +147,7 @@ def manifest(version, mbedtls):
                 "sources": [rel(source(s)) for s in PS5] + [rel(OUT / "gen" / "cacert.c"), rel(mbedtls) + "/library/*.c"],
                 "include": [rel(mbedtls) + "/include"],
                 # entropy from the console's generator (plat_tls_mbedtls.c mbedtls_hardware_poll): no /dev/urandom asked
-                "defines": ["MBEDTLS_CONFIG_FILE=\"mkwmp_mbedtls_config.h\""],
+                "defines": ["MBEDTLS_CONFIG_FILE=\"mkwmp_mbedtls_config.h\"", "INFINITY_LINKED=1"],
             },
             "linux": {"sources": [rel(source(s)) for s in LINUX]},
         },
@@ -181,7 +184,9 @@ def check(zig, m):
     # then linked, with a main standing in for the host's plugin table: a function the list misses, or one FreeBSD's
     # libc lacks, is an undefined symbol here (the console's libc may lack more: its link is the real test)
     main_c = obj / "stub_main.c"
-    main_c.write_text("int mkwmp_plugin_mkwmp_init(const void *api, unsigned version, const char **message);\n"
+    library = re.findall(r"INFINITY_API [^;(]*?\b(infinity_\w+)\(", (SDK / "include" / "infinity.h").read_text(encoding="utf-8"))
+    main_c.write_text("".join(f"int {f}(void) {{ return -1; }}\n" for f in library) +   # Infinity's library, which the title links
+                      "int mkwmp_plugin_mkwmp_init(const void *api, unsigned version, const char **message);\n"
                       "int mkwmp_plugin_mkwmp_ui_init(const void *ui, unsigned version, const char **message);\n"
                       "int main(void) { return mkwmp_plugin_mkwmp_init(0, 0, 0) + mkwmp_plugin_mkwmp_ui_init(0, 0, 0); }\n"
                       # the console's own system libraries, which FreeBSD has not (the title links them from the SDK)

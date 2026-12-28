@@ -688,6 +688,10 @@ int net_start(const char *mod_dir, const char *version, void (*log)(const char *
     if (g_inf || plat_load(&g_missing)) goto done;
     g_log = log;
     char path[1024], folder[700];
+#ifdef INFINITY_LINKED
+    snprintf(path, sizeof path, "Infinity's library");
+    g_library = &g_library;   // it is in this very program (the PS5's): something that isn't NULL
+#else
 #ifdef _WIN32
     snprintf(path, sizeof path, "%s/infinity.dll", mod_dir && *mod_dir ? mod_dir : ".");
     for (char *c = path; *c; c++)
@@ -695,7 +699,8 @@ int net_start(const char *mod_dir, const char *version, void (*log)(const char *
 #else
     snprintf(path, sizeof path, "%s/libinfinity.so", mod_dir && *mod_dir ? mod_dir : ".");
 #endif
-    if (!g_library) g_library = plat_dl_open(path);   // never closed: opened again by the next start. NULL on a console
+    if (!g_library) g_library = plat_dl_open(path);   // never closed: opened again by the next start
+#endif
     if (!g_library || !infinity_load(g_library, plat_dl_sym)) {
         LOG("%s is missing or too old (%lu): no Infinity account, friends or server list", path, plat_last_error());
         plat_store(&g_missing, 1);

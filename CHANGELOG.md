@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
+## Unreleased
+
+- **The PS5 build has Infinity**: accounts, friends, invitations and the server list, as on a PC, with the SDK's library linked into the title (`infinity-sdk/ps5`) and its account page. Players sign in once on the console, with the QR code and a phone or with the console's browser. Not tried on a console yet.
+- **The Infinity SDK is d74b31e**, for its PS5 library.
+
 ## 2.1.0 — 2026-12-26
 
 **Not required**: 2.0.21 keeps playing online, on the same servers and in the same races. The game's own part (course vote, VR, anti-cheat, network) is unchanged.

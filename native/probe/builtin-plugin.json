@@ -52,6 +52,8 @@
     "src/ui/account_hero.c",
     "src/ui/account_text.c",
     "src/ui/discord_link.c",
+    "../../infinity-sdk/parts/src/page.c",
+    "../../infinity-sdk/parts/src/qrcodegen.c",
     "src/online/datadir.c",
     "../../infinity-sdk/parts/updater/upd_crypto.c",
     "src/ui/stbi.c",
@@ -116,6 +118,7 @@
         "src/plat_http_ps5.c",
         "src/http_parse.c",
         "src/plat_tls_mbedtls.c",
+        "../../infinity-sdk/parts/src/os_ps5.c",
         "build/builtin/gen/cacert.c",
         "build/builtin/mbedtls-3.6.8/library/*.c"
       ],
@@ -123,7 +126,8 @@
         "build/builtin/mbedtls-3.6.8/include"
       ],
       "defines": [
-        "MBEDTLS_CONFIG_FILE=\"mkwmp_mbedtls_config.h\""
+        "MBEDTLS_CONFIG_FILE=\"mkwmp_mbedtls_config.h\"",
+        "INFINITY_LINKED=1"
       ]
     },
     "linux": {
@@ -131,7 +135,8 @@
         "../../npln/mod-core/src/plat_posix.c",
         "../../npln/mod-core/src/plat_http_posix.c",
         "src/plat_tls_posix.c",
-        "../../npln/mod-core/src/plat_secret_posix.c"
+        "../../npln/mod-core/src/plat_secret_posix.c",
+        "../../infinity-sdk/parts/src/os_posix.c"
       ]
     }
   }
