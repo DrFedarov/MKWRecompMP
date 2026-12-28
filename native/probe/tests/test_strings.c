@@ -254,7 +254,7 @@ int main(int argc, char **argv) {
             size_t n = strcspn(p, " ");
             memcpy(one, p, n);
             fake_ui_set_language(one);
-            const char *t = TR("online.signed_out", "Sign in to play online (Mods > MKWRecompMP > Options > Account).");
+            const char *t = in(one, "online.signed_out");   // as the catalog has it
             const char *shown = mkwmp_str(K("online.signed_out", "Sign in to play online (Mods > MKWRecompMP > Options > Account)."));
             if (host == MKW_UI_HOST_LAUNCHER) assert(!strcmp(shown, t));
             else {

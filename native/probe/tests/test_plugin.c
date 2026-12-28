@@ -36,7 +36,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define N_REGISTERED 28   // what the mod registers in native mode: the list is test_ui_core.c's, change both
+#define N_REGISTERED 33   // what the mod registers in native mode: the list is test_ui_core.c's, change both
 
 // The mod's log is written by a thread of its own (log.c), within milliseconds: read it once it has stopped growing for
 // 100 ms (3 s at most). 0 when there is no file.
