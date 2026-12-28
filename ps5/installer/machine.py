@@ -13,8 +13,10 @@ import ctypes
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from console import Problem, size_text
@@ -25,6 +27,7 @@ HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))      # th
 HOME = Path(os.environ.get("LOCALAPPDATA") if WINDOWS else os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / NAME
 ROOM = 14 << 30             # the Linux with a build in it (9 GB), and what a second game version adds
 NO_WINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
+OWN = NO_WINDOW if WINDOWS else {"start_new_session": True}     # for the build: stop() ends the whole session
 
 
 def beside() -> Path:
@@ -228,11 +231,27 @@ class Folder:
         return "/game.nup"
 
     def stop(self, proc: subprocess.Popen) -> None:
-        proc.terminate()        # everything in there ends with it (--kill-child, --kill-on-exit)
-        try:
-            proc.wait(10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        """Ends the build and everything it started: they are one session (OWN). A request to end is not enough: unshare
+        ignores it, and what runs under proot outlives proot."""
+        while True:
+            left = []
+            for p in Path("/proc").iterdir():
+                if p.name.isdigit():
+                    try:
+                        state, _parent, _group, session = (p / "stat").read_text().rsplit(")", 1)[1].split()[:4]
+                    except (OSError, ValueError):
+                        continue
+                    if int(session) == proc.pid and state != "Z":
+                        left.append(int(p.name))
+            if not left:
+                break
+            for pid in left:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            time.sleep(0.05)
+        proc.wait()
 
 
 def place():

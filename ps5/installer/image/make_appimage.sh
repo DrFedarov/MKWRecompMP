@@ -30,7 +30,7 @@ get "$RUNTIME" "$RUNTIME_SHA" "$C/runtime"
 cat > "$S/Containerfile" <<'EOF'
 FROM docker.io/library/ubuntu:22.04
 RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-        python3 python3-tk python3-pip binutils fonts-noto-core ca-certificates \
+        python3 libpython3.10 python3-tk python3-pip binutils fonts-noto-core ca-certificates \
     && pip install -q pyinstaller==6.22.3 backports.zstd==1.9.0
 COPY . /src/
 RUN cd /src && python3 -m PyInstaller --noconfirm --log-level WARN --onedir --name MKWRecompMP-PS5 \

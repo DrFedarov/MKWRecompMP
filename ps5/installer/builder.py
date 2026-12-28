@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 from console import Cancelled, Problem
-from machine import HERE, HOME, NO_WINDOW, beside, clean_env, place, run, text_of
+from machine import HERE, HOME, OWN, beside, clean_env, place, run, text_of
 
 # build.sh's steps in their order, what the player reads meanwhile, and each one's share of a first build's time (measured:
 # 13 minutes with 16 threads)
@@ -183,7 +183,7 @@ class Builder:
         failed, done, weight = "", 0, 0       # the shares of the steps before this one, and this one's
         self.proc = subprocess.Popen(
             self.linux.command("env", "PROGRESS=1", "INFINITY_LIB=/src/ps5/lib/libinfinity.a", "bash", "/src/ps5/build/build.sh", where, game=nup),
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=clean_env(), **NO_WINDOW)
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=clean_env(), **OWN)
         killer = threading.Thread(target=self._kill_when, args=(self.proc, cancel), daemon=True)
         killer.start()
         for raw in self.proc.stdout:
