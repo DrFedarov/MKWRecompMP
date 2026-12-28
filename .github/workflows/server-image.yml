@@ -4,8 +4,10 @@
 # job stops at the start, and no image is made under another name.
 name: server-image
 
-# Only by hand (Actions > server-image > Run workflow, with a release's tag): no release starts it or needs it.
+# It starts once a release is public already, and nothing waits for it: when it fails, the release is as good as without it.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -22,7 +24,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
     steps:
       - name: Version and channel from the tag
         id: release
