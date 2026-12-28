@@ -23,7 +23,6 @@ native/probe/build_plugin.py --package makes it) and the three servers release.p
 
 With SHA256SUMS and SHA256SUMS.sig (sign_sums.py over these two zips) they are the whole release: nothing else. A file
 with a folder of a user of this computer in it makes no zip (folders.py).
-The same server is also the image ghcr.io/infinitymp/mkwrecompmp-server (.github/workflows/server-image.yml).
 """
 
 import hashlib

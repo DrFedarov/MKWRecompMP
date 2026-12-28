@@ -1,11 +1,9 @@
 # Releasing MKWRecompMP
 
 Manual, from this Windows PC. A release is the **mod** for mkw-recomp, the **server** and the **PS5 installer**: the
-MKWMP launcher was retired in 1.6.5 and is no longer built (1.7.0 is the first release without it). Publishing a
-release also starts `.github/workflows/server-image.yml`, the only part CI builds: the same server as a Docker image,
-from the release's tag, `ghcr.io/infinitymp/mkwrecompmp-server:<version>` and `:latest`, for amd64 and arm64, with a
-build provenance attestation (`gh attestation verify`, docs/HOSTING.md 1.5); it can also be run by hand with the
-tag. The detail is in the header of each script.
+MKWMP launcher was retired in 1.6.5 and is no longer built (1.7.0 is the first release without it). CI builds nothing of a
+release: the server is the standalone program in `mkwmp-server-<version>.zip`, and there is no Docker image of it. The detail
+is in the header of each script.
 
 1. Set the version in `VERSION` (and `version` in `rust/Cargo.toml`). Write the notes at the top of
    `tools/release/notes.md` and the section in `CHANGELOG.md`. The release gets only that top section (up to its first
@@ -25,10 +23,6 @@ servers come from Beholder's list alone.
 
 The release key is `~/.mkwmp/release-ed25519.key` on this PC (or `MKWMP_RELEASE_KEY`): never in a repository, never
 printed. `windows.ps1` alone builds the mod's package.
-
-The image needs the repository's secret `GHCR_TOKEN`, a token that may write to the organization's packages
-(`write:packages`): this repository is not the organization's, and its own token can't. Without it the workflow stops with an
-error and `:latest` stays the last image; run it by hand with the tag once the secret is there.
 
 The release holds exactly eight assets (nine with the PS5's ready Linux): `mkwmp-mod-<version>.zip`, `mkwmp-server-<version>.zip`,
 `MKWRecompMP-PS5-Setup.exe`, `MKWRecompMP-PS5-Setup.AppImage`, `SHA256SUMS`,
@@ -69,8 +63,7 @@ exactly as it verifies a stable one.
 
 Who gets it: mods whose **Options › About › Update channel** is **Alpha** (the mod setting `update_channel = alpha`),
 the highest of stable and `-rc.N`. A mod on **Stable** never does. `deploy-mkwmp-server.sh` and README's download
-links follow "Latest", and the server image's `latest` tag follows stable releases: none of them sees a test version,
-whose image is `<version>` and `alpha`.
+links follow "Latest": none of them sees a test version.
 
 Order of things:
 
