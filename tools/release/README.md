@@ -2,8 +2,9 @@
 
 Manual, from this Windows PC. A release is the **mod** for mkw-recomp, the **server** and the **PS5 installer**: the
 MKWMP launcher was retired in 1.6.5 and is no longer built (1.7.0 is the first release without it). CI builds nothing of a
-release: the server is the standalone program in `mkwmp-server-<version>.zip`, and there is no Docker image of it. The detail
-is in the header of each script.
+release: the server is the standalone program in `mkwmp-server-<version>.zip`. A Docker image of it is optional and no part of
+a release: `.github/workflows/server-image.yml`, started by hand with a release's tag. The detail is in the header of each
+script.
 
 1. Set the version in `VERSION` (and `version` in `rust/Cargo.toml`). Write the notes at the top of
    `tools/release/notes.md` and the section in `CHANGELOG.md`. The release gets only that top section (up to its first
