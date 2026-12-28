@@ -26,7 +26,7 @@ SDK, NPLN = ROOT / "infinity-sdk", ROOT / "npln"
 LIBRARY = "/work/port/build/infinity/x86_64-sie-ps5/ps5/libinfinity.a"
 # what a build reads, per repository (paths of its last commit)
 PARTS = [
-    (ROOT, "", ["VERSION", "LICENSE", "NOTICE.md", "native/probe", "ps5/LICENSE", "ps5/NOTICE", "ps5/build", "ps5/mkwmp.ini.ps5", "ps5/port",
+    (ROOT, "", ["VERSION", "LICENSE", "NOTICE.md", "native/probe", "tools/release/folders.py", "ps5/LICENSE", "ps5/NOTICE", "ps5/build", "ps5/mkwmp.ini.ps5", "ps5/port",
                 "ps5/sce_sys", "ps5/toolchain"]),
     (NPLN, "npln/", ["LICENSE", "ADDITIONAL-TERMS.md", "mod-core"]),
     (SDK, "infinity-sdk/", ["LICENSE", "include", "parts", "ps5"]),
