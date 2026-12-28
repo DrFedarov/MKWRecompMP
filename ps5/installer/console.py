@@ -145,7 +145,7 @@ class Ftp:
 
     def delete(self, path: str) -> bool:
         try:
-            self.ftp.delete(path)
+            self.ftp.voidcmd(f"DELE {path}")     # not ftplib's delete(): ftpsrv answers 226, which that takes for an error
             return True
         except ftplib.error_perm:
             return False

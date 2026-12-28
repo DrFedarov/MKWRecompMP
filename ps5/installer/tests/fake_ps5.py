@@ -117,7 +117,7 @@ class FakePs5:
                     ok = local(arg).is_file()
                     if ok:
                         local(arg).unlink()
-                    say("250 gone" if ok else "550 no such file")
+                    say("226 File deleted" if ok else "550 no such file")
                 elif cmd == "RNFR":
                     rename = local(arg)
                     say("350 to?" if rename.exists() else "550 no such file")
