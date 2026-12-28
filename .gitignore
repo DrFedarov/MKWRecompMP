@@ -8,3 +8,13 @@ native/voice/third_party/
 native/voice/build/
 native/camera/build/
 research/
+# ps5/: what a build makes, and never anything of the game
+ps5/installer/build/
+ps5/installer/dist/
+ps5/installer/source.tar.gz
+ps5/installer/source.id
+ps5/port/build/
+ps5/port/game/
+*.nup
+*.ffpkg
+.ruff_cache/

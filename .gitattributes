@@ -2,3 +2,7 @@
 native/probe/i18n/*.json text eol=lf
 # infinity.json names infinity-texts.json by its SHA-256
 infinity*.json -text
+# the PS5's build runs on Linux, from a Windows checkout too
+*.ld text eol=lf
+ps5/mkwmp.ini.ps5 text eol=lf
+ps5/installer/image/Containerfile text eol=lf
