@@ -220,7 +220,8 @@ class App:
             self.steps.append(lab)
         self.body = tk.Frame(root, bg=BG)
         self.body.pack(side="left", fill="both", expand=True, padx=28, pady=26)
-        root.protocol("WM_DELETE_WINDOW", self.close)
+        self.closing = "by its button"
+        root.protocol("WM_DELETE_WINDOW", self.closed_by_desktop)
         self.poll()
         self.page_ps5()
 
@@ -281,11 +282,16 @@ class App:
                 self.ui(done, r)
         threading.Thread(target=run, daemon=True).start()
 
+    def closed_by_desktop(self):
+        self.closing = "by the desktop"
+        self.close()
+        self.closing = "by its button"
+
     def close(self):
         if self.busy and not messagebox.askyesno(NAME, "The installation is not done yet. Close anyway?\n\nWhat was built and sent is "
                                                        "kept: next time it goes on from there.", parent=self.root):
             return
-        self.log("closed" + (" while it worked" if self.busy else ""))
+        self.log("closed" + (" while it worked" if self.busy else "") + f", {self.closing}")
         self.cancel.set()
         self.root.after(700 if self.busy else 0, self.root.destroy)
 
@@ -753,6 +759,7 @@ def main() -> None:
     elif game := given_game(sys.argv[1:]):
         app.settings["game"] = game
     root.mainloop()
+    app.log("ended")
 
 
 if __name__ == "__main__":

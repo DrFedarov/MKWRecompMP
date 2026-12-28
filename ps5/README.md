@@ -9,7 +9,7 @@ game here, no keys, and nothing that removes a copy protection.
 
 ## Install
 
-1. Download the installer from the newest [PS5 release](https://github.com/anarqz/MKWRecompMP/releases?q=ps5) and open it on a PC:
+1. Download the installer from the [latest release](https://github.com/anarqz/MKWRecompMP/releases/latest) and open it on a PC:
    - **Windows** 10 or 11: `MKWRecompMP-PS5-Setup.exe`
    - **Linux** (64-bit Intel or AMD: Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3.5 or newer): `MKWRecompMP-PS5-Setup.AppImage`. If
      it doesn't open, allow it to run first: right-click > Properties, or `chmod +x MKWRecompMP-PS5-Setup.AppImage`.
@@ -64,7 +64,7 @@ It copies the tree to `/work` and makes again only what changed. The installer, 
 
 `python ps5/installer/app.py --shots <folder>` takes a picture of each page, and `--go <address> <game.nup>` presses the buttons
 by itself; `tests/fake_ps5.py` is a PS5 to try it on. A program that starts the installer may name the game file, or its folder, as
-the argument. Releases: `tools/release/README.md`, "PS5 release".
+the argument. Releases: `tools/release/README.md`.
 
 ## Licence
 

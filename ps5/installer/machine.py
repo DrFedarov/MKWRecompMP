@@ -143,6 +143,10 @@ class Wsl:
                 raise Problem(self.RESTART)
             raise Problem(f"The build tools could not be unpacked: {out.strip()[-300:] or 'WSL did not say why'}")
 
+    @staticmethod
+    def how() -> str:
+        return "in WSL"
+
     def command(self, *cmd: str, game: str = "") -> list[str]:
         """The program and its arguments that run cmd in there."""
         return ["wsl.exe", "-d", NAME, "-u", "root", "--cd", "/", "-e", *cmd]
@@ -222,6 +226,9 @@ class Folder:
                           "system's package manager and press Try again.")
         binds = ["-b", "/dev", "-b", "/proc", "-b", "/sys"] + (["-b", f"{game}:/game.nup"] if game else [])
         return [tool, "--kill-on-exit", "-0", "-r", str(self.root), *binds, "-w", "/", *self.ENV, *cmd]
+
+    def how(self) -> str:
+        return "under proot" if self.proot else "in a user namespace"
 
     def _namespace(self, *cmd: str, game: str = "") -> list[str]:
         return ["unshare", "--user", "--map-root-user", "--mount", "--pid", "--fork", "--kill-child", "sh", "-c", self.ENTER, "sh",

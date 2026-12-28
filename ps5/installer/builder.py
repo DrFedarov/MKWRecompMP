@@ -142,6 +142,7 @@ class Builder:
             if file.parent == HOME:
                 file.unlink()
         self.put_source(say)
+        self.log(f"the build runs {self.linux.how()}")
 
     def put_source(self, say) -> None:
         source, mark = HERE / "source.tar.gz", (HERE / "source.id").read_text().strip()

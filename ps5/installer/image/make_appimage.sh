@@ -54,7 +54,7 @@ cat > "$A/AppRun" <<'EOF'
 export APPDIR=${APPDIR:-$(dirname "$(readlink -f "$0")")}
 exec "$APPDIR/app/MKWRecompMP-PS5" "$@"
 EOF
-printf '[Desktop Entry]\nType=Application\nName=MKWRecompMP for PS5\nExec=MKWRecompMP-PS5\nIcon=mkwrecompmp-ps5\nCategories=Game;\nTerminal=false\nStartupWMClass=MKWRecompMP-PS5\n' \
+printf '[Desktop Entry]\nType=Application\nName=MKWRecompMP for PS5\nExec=MKWRecompMP-PS5\nIcon=mkwrecompmp-ps5\nCategories=Game;\nTerminal=false\nStartupWMClass=Mkwrecompmp-ps5\n' \
     > "$A/mkwrecompmp-ps5.desktop"
 cp "$ROOT/assets/launcher/mkwmp-256.png" "$A/mkwrecompmp-ps5.png"
 ln -s mkwrecompmp-ps5.png "$A/.DirIcon"

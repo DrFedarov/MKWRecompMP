@@ -12,23 +12,25 @@
 #   1. the server: cargo zigbuild of the crate mkwmp (bin `server`) for Linux (x86_64-unknown-linux-musl and
 #      aarch64-unknown-linux-musl, static) and Windows (x86_64-pc-windows-gnu);
 #   2. the mod: tools/release/windows.ps1 (voice, camera, the plugin and Infinity's library for both systems, the package);
-#   3. make_zips.py: mkwmp-server-<version>.zip and mkwmp-mod-<version>.zip, and infinity.json and infinity-texts.json
+#   3. the PS5 installer: ps5/installer/make.py (the .exe and the .AppImage; Infinity's library for the PS5 as
+#      ps5/build/build.sh left it in WSL). -Tools: the ready Linux it downloads, when tools.json says this release has it;
+#   4. make_zips.py: mkwmp-server-<version>.zip and mkwmp-mod-<version>.zip, and infinity.json and infinity-texts.json
 #      beside them (the repository's: what Infinity's site and Launcher read); it refuses a file with a folder of a user of
-#      this PC in it. sign_sums.py: SHA256SUMS and SHA256SUMS.sig over the two zips, with the release key
+#      this PC in it. sign_sums.py: SHA256SUMS and SHA256SUMS.sig over the zips and the installer, with the release key
 #      (MKWMP_RELEASE_KEY, default ~/.mkwmp/release-ed25519.key: never in a repository, never printed);
-#   -DryRun stops here and lists the six files: GitHub is only read.
-#   4. the draft release <tag> of this commit (title "MKWRecompMP <version>"; notes: the top section of
+#   -DryRun stops here and lists the files: GitHub is only read.
+#   5. the draft release <tag> of this commit (title "MKWRecompMP <version>"; notes: the top section of
 #      tools/release/notes.md, up to its first "---", which must name "MKWRecompMP <version>"), new or brought up to date,
-#      with exactly those six assets.
-# -Publish downloads the draft's six files, checks that it is of this commit and that they belong together, and makes it
+#      with exactly those assets.
+# -Publish downloads the draft's files, checks that it is of this commit and that they belong together, and makes it
 # public (a test version as a prerelease, and an error if GitHub's "Latest" is the test version afterwards). -DryRun: the
 # checks alone.
 #
 # Needs: Rust stable with five targets (rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 # x86_64-pc-windows-gnu for the server, x86_64-pc-windows-msvc x86_64-unknown-linux-gnu for Infinity's library),
 # cargo-zigbuild, Zig 0.15, Python 3 with the `cryptography` package, the voice library's sources
-# (native/voice/fetch.py), the submodules (git submodule update --init), and gh signed in to the repository.
-param([string]$Zig, [string]$Python = 'python', [string]$Out, [switch]$Publish, [switch]$DryRun)
+# (native/voice/fetch.py), for the PS5 installer pyinstaller and backports.zstd and WSL with podman, the submodules (git submodule update --init), and gh signed in to the repository.
+param([string]$Zig, [string]$Python = 'python', [string]$Out, [string]$Tools, [switch]$Publish, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $github = 'anarqz/MKWRecompMP'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -45,12 +47,22 @@ elseif ($version -cmatch '^\d+\.\d+\.\d+-rc\.(0|[1-9]\d*)$') { $tag = "alpha-v$v
 else { throw "version ${version}: a release is X.Y.Z, a test version X.Y.Z-rc.N (VERSION)" }
 $kind = @(if ($alpha) { '--prerelease', '--latest=false' } else { '--latest' })   # @(): one flag stays an array (a string would splat as characters)
 $zips = "mkwmp-server-$version.zip", "mkwmp-mod-$version.zip"
-$want = @($zips + 'SHA256SUMS', 'SHA256SUMS.sig', 'infinity.json', 'infinity-texts.json' | Sort-Object)
-if ($Publish -and ($Zig -or $Out)) { throw '-Publish is a call of its own: it builds nothing' }
+$spec = Get-Content -LiteralPath "$repo/ps5/installer/tools.json" -Raw | ConvertFrom-Json
+$linux = Split-Path $spec.url -Leaf                 # what the PS5 installer downloads: an asset of one release alone
+$carries = $spec.url -ceq "https://github.com/$github/releases/download/$tag/$linux"
+$ps5 = @('MKWRecompMP-PS5-Setup.exe', 'MKWRecompMP-PS5-Setup.AppImage') + @(if ($carries) { $linux })
+$signed = @($zips) + $ps5
+$want = @($signed + 'SHA256SUMS', 'SHA256SUMS.sig', 'infinity.json', 'infinity-texts.json' | Sort-Object)
+if ($Publish -and ($Zig -or $Out -or $Tools)) { throw '-Publish is a call of its own: it builds nothing' }
 if (-not $Publish) {
     if (-not $Zig) { throw '-Zig <zig.exe>, or -Publish for the draft that is there' }
     $key = if ($env:MKWMP_RELEASE_KEY) { $env:MKWMP_RELEASE_KEY } else { Join-Path $HOME '.mkwmp/release-ed25519.key' }
     if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { throw "no release key at $key (set MKWMP_RELEASE_KEY)" }
+    if ($carries) {
+        if (-not $Tools) { throw "-Tools <$linux>: this release carries it (ps5/installer/tools.json)" }
+        if ((Split-Path $Tools -Leaf) -cne $linux -or (Get-FileHash -LiteralPath $Tools -Algorithm SHA256).Hash -ne $spec.sha256) { throw "$Tools is not the one in tools.json" }
+        $Tools = (Resolve-Path -LiteralPath $Tools).Path
+    } elseif ($Tools) { throw "-Tools: tools.json has it in another release, $($spec.url)" }
 }
 
 # This very commit, and GitHub's main has it
@@ -70,17 +82,17 @@ elseif ("$said" -match 'release not found') { $there = $null }
 else { throw "GitHub doesn't say whether there is a release ${tag}: $said" }
 if ($there -and -not $there.isDraft) { throw "$tag is already published: a version is never released twice" }
 
-function Assert-SixAssets {
+function Assert-Assets {
     $have = @(gh release view $tag -R $github --json assets --jq '.assets[].name' | Sort-Object)
     if ($LASTEXITCODE -ne 0 -or ($have -join "`n") -ne ($want -join "`n")) {
-        throw "the draft $tag holds:`n$($have -join "`n")`nnot the six assets:`n$($want -join "`n")`ndelete the others, then run this again"
+        throw "the draft $tag holds:`n$($have -join "`n")`nnot these assets:`n$($want -join "`n")`ndelete the others, then run this again"
     }
 }
 
 if ($Publish) {
     if (-not $there) { throw "there is no draft ${tag}: release.ps1 -Zig <zig.exe> makes it" }
     if ($there.targetCommitish -ne $head) { throw "the draft $tag is of $($there.targetCommitish), not of this commit ($head): make it again" }
-    Assert-SixAssets
+    Assert-Assets
     $check = Join-Path ([IO.Path]::GetTempPath()) "mkwmp-publish-$PID"
     New-Item -ItemType Directory $check | Out-Null
     try {
@@ -89,7 +101,7 @@ if ($Publish) {
         if ($sums[0] -cne "# mkwmp $version") { throw "SHA256SUMS of the draft is of another version: $($sums[0])" }
         foreach ($name in $want) {
             $sha = (Get-FileHash -LiteralPath (Join-Path $check $name) -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($name -in $zips -and "$sha  $name" -cnotin $sums) { throw "$name of the draft is not the one in its SHA256SUMS" }
+            if ($name -in $signed -and "$sha  $name" -cnotin $sums) { throw "$name of the draft is not the one in its SHA256SUMS" }
             if ($name -like 'infinity*' -and $sha -ne (Get-FileHash -LiteralPath "$repo/$name" -Algorithm SHA256).Hash) { throw "$name of the draft is not the repository's" }
         }
     } finally { Remove-Item -LiteralPath $check -Recurse -Force -Confirm:$false }
@@ -133,10 +145,14 @@ $modOut = Join-Path $Out 'mod'
 & "$PSScriptRoot/windows.ps1" -Zig $Zig -Python $Python -Out $modOut
 Copy-Item -LiteralPath (Join-Path $modOut 'mkwmp-mod-build.zip') -Destination $Out
 
-# 3. the zips and the signed list
+# 3. the PS5 installer
+Invoke-Native 'ps5/installer/make.py' { & $Python -X utf8 "$repo/ps5/installer/make.py" }
+foreach ($name in $ps5) { Copy-Item -LiteralPath $(if ($name -ceq $linux) { $Tools } else { "$repo/ps5/installer/dist/$name" }) -Destination $Out }
+
+# 4. the zips and the signed list
 Invoke-Native 'make_zips.py' { & $Python -I "$repo/tools/release/make_zips.py" $version $Out }
 Push-Location -LiteralPath $Out
-try { Invoke-Native 'sign_sums.py' { & $Python -I "$repo/tools/release/sign_sums.py" $version $key @zips } } finally { Pop-Location }
+try { Invoke-Native 'sign_sums.py' { & $Python -I "$repo/tools/release/sign_sums.py" $version $key @signed } } finally { Pop-Location }
 $files = $want | ForEach-Object { Join-Path $Out $_ }
 if ($DryRun) {
     Write-Host "dry run: nothing uploaded; the draft $tag would hold:"
@@ -144,9 +160,9 @@ if ($DryRun) {
     return
 }
 
-# 4. the draft with exactly the six assets
+# 5. the draft with exactly these assets
 if ($there) { Invoke-Native 'gh release edit' { gh release edit $tag -R $github --draft --target $head --title "MKWRecompMP $version" --notes-file $notes } }
 else { Invoke-Native 'gh release create' { gh release create $tag -R $github --draft @kind --target $head --title "MKWRecompMP $version" --notes-file $notes } }
 Invoke-Native 'gh release upload' { gh release upload $tag -R $github --clobber @files }
-Assert-SixAssets
+Assert-Assets
 Write-Host "the draft $tag is ready and not public. Try its files ($Out has them too), then: tools/release/release.ps1 -Publish"
