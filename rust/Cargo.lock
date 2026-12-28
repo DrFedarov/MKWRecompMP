@@ -1165,7 +1165,7 @@ dependencies = [
 
 [[package]]
 name = "mkwmp"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "axum",
  "bytes",
@@ -1189,7 +1189,7 @@ dependencies = [
 
 [[package]]
 name = "mkwmp-rules"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",

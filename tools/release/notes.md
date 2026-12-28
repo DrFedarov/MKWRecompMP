@@ -1,3 +1,23 @@
+**MKWRecompMP 2.1.1**: Mario Kart World online on the PS5, and one Online tab with everything in it.
+
+**On the PS5**
+
+- **Play online with everyone on a PC**: the same Infinity account, friends, invitations and servers.
+- **An installer does the work.** Open it on your PC and give it your PS5's address and your own copy of the game. It builds the game, sends it over and adds it to the home screen. **Windows**: `MKWRecompMP-PS5-Setup.exe`. **Linux**: `MKWRecompMP-PS5-Setup.AppImage`.
+- **Sign in with your phone.** Point its camera at the QR code in **Online › Account**, and the PS5 goes on by itself.
+- **You need** a PS5 that runs homebrew, with ShadowMountPlus and an FTP server, and your own game 1.8.0 or 1.9.0 as a decrypted `.nup`. The first build took 11 to 13 minutes on our PCs and needs 14 GB free. [How to install it](https://github.com/anarqz/MKWRecompMP/blob/main/ps5/README.md).
+- **Not on the PS5**: voice chat and the camera.
+
+**On a PC**
+
+- **The Online tab has everything**: your account first, then Friends, Current Lobby and Voice & Camera, then the mod's own options. Account also says whether you're online, and why not if you aren't.
+- **Voice & Camera is one page**: who is talking first, then the settings.
+
+**Updating**
+
+- **This update isn't required.** 2.1.0 plays online with it.
+
+---
 **MKWRecompMP 2.1.0**: invite your friends to your server, and one Infinity account for everything.
 
 **Playing online**
