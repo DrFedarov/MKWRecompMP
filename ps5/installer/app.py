@@ -285,6 +285,7 @@ class App:
         if self.busy and not messagebox.askyesno(NAME, "The installation is not done yet. Close anyway?\n\nWhat was built and sent is "
                                                        "kept: next time it goes on from there.", parent=self.root):
             return
+        self.log("closed" + (" while it worked" if self.busy else ""))
         self.cancel.set()
         self.root.after(700 if self.busy else 0, self.root.destroy)
 
@@ -630,6 +631,7 @@ class App:
 
     def installed(self, added):
         self.finish()
+        self.log("installed" if added else "sent; ShadowMountPlus does not run")
         self.page_done(added)
 
     # 4: ready
