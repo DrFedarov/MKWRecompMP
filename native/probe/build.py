@@ -8,6 +8,7 @@ Works on any host with Zig 0.15 (CI: ubuntu): only src/winmm.def (committed) is 
 build/winmm_host.dll (a copy of System32's winmm, Windows only) is needed just for --install.
 """
 import argparse
+import os
 import pathlib
 import shutil
 import subprocess
@@ -48,7 +49,7 @@ def source(name):
 
 
 BUILD = HERE / "build"
-DEFAULT_ZIG = r"C:\Users\alcmo\tools\zig-x86_64-windows-0.15.2\zig.exe"
+DEFAULT_ZIG = os.path.join(os.path.expanduser("~"), "tools", "zig-x86_64-windows-0.15.2", "zig.exe")
 SOURCES = ["dllmain.c", "modmode.c", "coff.c", "probe.c", "log.c", "crash.c", "breadcrumbs.c", "config.c", "notify.c", "launcher.c", "seat.c", "uuid5.c", "friends.c", "lobby_ca.c", "voice.c", "guesthook.c", "hacks.c", "gameaddrs.c", "kartrace.c", "roster.c", "rosterhook.c", "anticheat.c", "achook.c", "raceend.c", "vrsync.c", "coursevote.c", "grpctrace.c", "grpchook.c", "natcheck.c",
            "npln.c", "plat_win.c", "plat_net_win.c"]
 DEF = SRC / "winmm.def"
