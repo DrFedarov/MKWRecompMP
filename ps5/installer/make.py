@@ -9,6 +9,8 @@ tools.json names the ready Linux it downloads (image/make_image.sh). Needs `pip 
 """
 import hashlib
 import json
+import posixpath
+import re
 import shutil
 import subprocess
 import sys
@@ -26,7 +28,9 @@ SDK, NPLN = ROOT / "infinity-sdk", ROOT / "npln"
 LIBRARY = "/work/port/build/infinity/x86_64-sie-ps5/ps5/libinfinity.a"
 # what a build reads, per repository (paths of its last commit)
 PARTS = [
-    (ROOT, "", ["VERSION", "LICENSE", "NOTICE.md", "native/probe", "tools/release/folders.py", "ps5/LICENSE", "ps5/NOTICE", "ps5/build", "ps5/mkwmp.ini.ps5", "ps5/port",
+    (ROOT, "", ["VERSION", "LICENSE", "NOTICE.md",
+                "native/probe", "native/voice/src/mkwmp_voice.h", "native/camera/src/mkwmp_camera.h", "tools/release/folders.py",
+                "ps5/LICENSE", "ps5/NOTICE", "ps5/build", "ps5/mkwmp.ini.ps5", "ps5/port",
                 "ps5/sce_sys", "ps5/toolchain"]),
     (NPLN, "npln/", ["LICENSE", "ADDITIONAL-TERMS.md", "mod-core"]),
     (SDK, "infinity-sdk/", ["LICENSE", "include", "parts", "ps5"]),
@@ -37,6 +41,16 @@ FORBIDDEN = {b"NSO0": "a Switch program", b"NUP\x01": "a game package", b"\x4f\x
 
 def git(repo, *args) -> bytes:
     return subprocess.run([GIT, "-C", str(repo), *args], check=True, stdout=subprocess.PIPE).stdout
+
+
+def check_includes(files) -> None:
+    """Every #include "../x" of the mod finds its file: one that is missing shows only on a player's PC, as here it is all there."""
+    for name, (data, _) in files.items():
+        if name.startswith("native/") and name.endswith((".c", ".h", ".cpp")):
+            for inc in re.findall(rb'^\s*#\s*include\s+"(\.\./[^"]+)"', data, re.M):
+                path = posixpath.normpath(posixpath.join(posixpath.dirname(name), inc.decode()))
+                if path not in files and (ROOT / path).is_file():
+                    sys.exit(f"{name} includes {path}, which is not in PARTS")
 
 
 def source() -> str:
@@ -57,6 +71,7 @@ def source() -> str:
         for magic, what in FORBIDDEN.items():
             if data.startswith(magic):
                 sys.exit(f"{name} is {what}: it can't go in the installer")
+    check_includes(files)
     folders.refuse("the installer", [(n, d) for n, (d, _) in files.items()])
     raw = BytesIO()
     with tarfile.open(fileobj=raw, mode="w") as t:      # the same files make the same bytes
