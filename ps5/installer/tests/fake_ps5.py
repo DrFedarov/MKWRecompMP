@@ -145,7 +145,16 @@ class FakePs5:
                                 kind, size = ("d", 512) if e.is_dir() else ("-", e.stat().st_size)
                                 d.sendall(f"{kind}rwxrwxrwx 1 0 0 {size} Dec 03 16:15 {e.name}\r\n".encode())
                         elif cmd == "RETR":
-                            d.sendall(p.read_bytes())
+                            with open(p, "rb") as src:
+                                src.seek(rest)
+                                rest, left = 0, self.cut_after or p.stat().st_size
+                                while left > 0 and (buf := src.read(min(1 << 20, left))):
+                                    d.sendall(buf)
+                                    left -= len(buf)
+                            if self.cut_after:
+                                self.cut_after = 0
+                                c.close()
+                                return
                         else:
                             got, cut = 0, self.cut_after
                             with open(p, "r+b" if rest else "wb") as out:

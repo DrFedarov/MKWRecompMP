@@ -71,6 +71,22 @@ class WithPs5(unittest.TestCase):
         self.assertEqual(starts[0], 0)
         self.assertGreaterEqual(starts[1], 1 << 20)
 
+    def test_the_game_from_the_ps5(self):
+        (self.home / "PPSA99180/mkwmp").mkdir(parents=True)
+        (self.home / "PPSA99180/mkwmp/MKW: mine.nup".replace(":", "")).write_bytes(PKG)
+        self.ps5.cut_after = 1 << 20
+        game = self.console.status().game
+        self.ps5.cut_after = 1 << 20
+        to = Path(self.dir.name) / "pc"
+
+        class Quick(threading.Event):
+            def wait(self, timeout=None):
+                return super().wait(0)
+        got = self.console.fetch_game(game, to, quiet, Quick())
+        self.assertEqual(got.read_bytes(), PKG)
+        self.assertEqual([p.name for p in to.iterdir()], ["MKW mine.nup"])
+        self.assertEqual(self.console.fetch_game(game, to, self.fail, Quick()), got)    # there already: nothing is copied
+
     def test_it_waits_for_the_game_to_be_closed(self):
         self.ps5.package.write_bytes(b"old")
         self.ps5.running = 2

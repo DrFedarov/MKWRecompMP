@@ -26,16 +26,17 @@ from console import Cancelled, Problem, size_text
 DISTRO = "MKWRecompMP-PS5"
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))      # the .exe's own files, or this folder
 HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "MKWRecompMP-PS5"
-ROOM = 20 << 30             # the Linux, the first build and the package
+ROOM = 14 << 30             # the Linux with a build in it (9 GB), and what a second game version adds
 NO_WINDOW = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
-# build.sh's steps in their order, what the player reads meanwhile, and each one's share of a first build's time
+# build.sh's steps in their order, what the player reads meanwhile, and each one's share of a first build's time (measured:
+# 13 minutes with 16 threads)
 STEPS = [
-    ("sync", "Getting ready", 1), ("exefs", "Reading your game", 1), ("gen", "Translating the game's code", 8),
-    ("spec", "Getting NVIDIA's shader tool", 4), ("extract", "Reading the game's graphics", 6),
-    ("pairs", "Reading the game's graphics", 2), ("translate", "Translating the game's graphics", 30),
-    ("pack", "Packing the graphics", 2), ("mod", "Adding MKWRecompMP", 1), ("build", "Building the game for the PS5", 36),
-    ("link", "Putting it together", 5), ("package", "Making the package", 4),
+    ("sync", "Getting ready", 1), ("exefs", "Reading your game", 1), ("gen", "Translating the game's code", 5),
+    ("spec", "Getting NVIDIA's shader tool", 2), ("extract", "Reading the game's graphics", 1),
+    ("pairs", "Reading the game's graphics", 0), ("translate", "Translating the game's graphics", 24),
+    ("pack", "Packing the graphics", 1), ("mod", "Adding MKWRecompMP", 0), ("build", "Building the game for the PS5", 62),
+    ("link", "Putting it together", 2), ("package", "Making the package", 1),
 ]
 
 
@@ -144,7 +145,7 @@ RESTART = ("Windows has to restart to finish turning on WSL. Restart your PC and
            "again after a restart, turn on virtualization (Intel VT-x or AMD SVM) in your PC's BIOS settings.")
 
 
-def roomy_folder() -> Path:
+def roomy_folder(room: int = ROOM, what: str = "for the build") -> Path:
     """Where the Linux goes: the player's own folder, or the drive with the most room when that one is short of it."""
     free = {}
     for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
@@ -155,11 +156,11 @@ def roomy_folder() -> Path:
             except OSError:
                 pass
     own = str(HOME)[0].upper()
-    if free.get(own, 0) >= ROOM:
+    if free.get(own, 0) >= room:
         return HOME
     best = max(free, key=free.get, default=own)
-    if free.get(best, 0) < ROOM:
-        raise Problem(f"This PC needs {size_text(ROOM)} of free space for the build, and the most there is on a drive is "
+    if free.get(best, 0) < room:
+        raise Problem(f"This PC needs {size_text(room)} of free space {what}, and the most there is on a drive is "
                       f"{size_text(free.get(best, 0))}. Free some and press Try again.")
     return Path(f"{best}:\\MKWRecompMP-PS5")
 

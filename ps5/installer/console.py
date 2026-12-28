@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 
 TITLE = "PPSA99180"
 HOMEBREW = "/data/homebrew"
@@ -179,6 +180,22 @@ class Ftp:
                 conn.sendall(buf)
                 sent += len(buf)
                 on_sent(sent)
+        finally:
+            conn.close()
+        self.ftp.voidresp()
+
+    def receive(self, path: str, dst, offset: int, on_got, cancel: threading.Event) -> None:
+        """The rest of the PS5's file path, from offset, onto the end of the open file dst."""
+        self.ftp.voidcmd("TYPE I")
+        conn = self.ftp.transfercmd(f"RETR {path}", rest=offset or None)
+        got = offset
+        try:
+            while buf := conn.recv(BLOCK):
+                if cancel.is_set():
+                    raise Cancelled()
+                dst.write(buf)
+                got += len(buf)
+                on_got(got)
         finally:
             conn.close()
         self.ftp.voidresp()
@@ -377,6 +394,39 @@ class Console:
                     raise Cancelled() from e
             finally:
                 f.close()
+
+    def fetch_game(self, game: GameFile, folder: Path, progress, cancel: threading.Event) -> Path:
+        """The game file on the PS5, copied to a folder of this PC; one that was copied before is taken as it is."""
+        dst = folder / (re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", game.name.removesuffix(".nup")) + ".nup")
+        if dst.is_file() and dst.stat().st_size == game.size:
+            return dst
+        part = dst.with_name(dst.name + ".part")
+        folder.mkdir(parents=True, exist_ok=True)
+        tries = 0
+        while True:
+            at = part.stat().st_size if part.exists() else 0
+            if at > game.size:
+                part.unlink()
+                at = 0
+            try:
+                if at < game.size:
+                    f = self.ftp()
+                    try:
+                        with open(part, "ab") as out:
+                            f.receive(game.path, out, at, lambda n: progress(n, game.size), cancel)
+                    finally:
+                        f.close()
+                if part.stat().st_size == game.size:
+                    part.replace(dst)
+                    return dst
+                raise OSError("the PS5 stopped sending")
+            except (OSError, EOFError, ftplib.Error) as e:
+                tries = tries + 1 if not part.exists() or part.stat().st_size <= at else 1
+                if tries >= 4:
+                    raise Problem(f"The game file could not be copied from the PS5 ({e}). What arrived is kept: try again and it "
+                                  "goes on from there.") from e
+                if cancel.wait(3 * tries):
+                    raise Cancelled() from e
 
     def send_game(self, src, name: str, size: int, progress, cancel: threading.Event, note=lambda t: None) -> bool:
         """The player's game file to where the title reads it. False: that very file (by size) is there already. Another

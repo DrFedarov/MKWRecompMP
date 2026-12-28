@@ -6,6 +6,7 @@
     4. Ready to play
 
     python app.py               the window (Windows, Python 3.12+; players get it as one .exe, build_exe.ps1)
+    python app.py --go ADDRESS GAME.nup     the same, and it presses the buttons itself (for trying a release)
     python app.py --shots DIR   a picture of each page with made-up contents, for looking at a change
 
 console.py does the PS5's part and builder.py the PC's; this file only shows them. Work runs in threads, which never touch
@@ -399,9 +400,13 @@ class App:
         line = tk.Frame(c, bg=CARD)
         line.pack(fill="x")
         Button(line, "Choose file...", self.pick, main=False).pack(side="left")
+        self.b_fetch = Button(line, "Copy it from my PS5", self.fetch_game, main=False)
+        if self.status and self.status.game:
+            self.b_fetch.pack(side="left", padx=10)
+        self.fetch_bar = Bar(c)
         self.b_next = Button(self.foot, "Next", self.page_install)
         self.b_next.pack(side="right")
-        Button(self.foot, "Back", self.page_ps5, main=False).pack(side="right", padx=10)
+        Button(self.foot, "Back", self.leave_game, main=False).pack(side="right", padx=10)
         self.b_next.enable(False)
         if (p := self.settings.get("game")) and os.path.isfile(p):
             self.look_at(p)
@@ -411,6 +416,47 @@ class App:
                                        initialdir=os.path.dirname(self.settings.get("game", "")) or None)
         if p:
             self.look_at(os.path.normpath(p))
+
+    def leave_game(self):
+        self.cancel.set()       # a copy from the PS5; it goes on from there the next time
+        self.page_ps5()
+
+    def fetch_game(self):
+        """For who has the game on the PS5 only: the build reads it on this PC."""
+        if not self.b_fetch.on:
+            return
+        self.b_fetch.enable(False)
+        self.b_next.enable(False)
+        self.cancel = threading.Event()
+        game, cancel, pace, last = self.status.game, self.cancel, Pace(), [0.0]
+        self.game_name.configure(text=game.name)
+        self.game_note.configure(text="Copying it from your PS5...", fg=MUTED)
+        self.fetch_bar.pack(fill="x", pady=(12, 0))
+        note, bar, button = self.game_note, self.fetch_bar, self.b_fetch
+
+        def show(done, total):
+            note.configure(text="Copying it from your PS5:  " + pace.text(done, total))
+            bar.set(done / total)
+
+        def progress(done, total):
+            if time.monotonic() - last[0] > 0.25 or done == total:
+                last[0] = time.monotonic()
+                self.ui(show, done, total)
+
+        def go():
+            home = builder.HOME / "game"
+            folder = home if home.is_dir() else builder.roomy_folder(game.size + builder.ROOM, "for your game and the build") / "game"
+            return str(self.console.fetch_game(game, folder, progress, cancel))
+
+        def ok(path):
+            bar.pack_forget()
+            button.enable(True)
+            self.look_at(path)
+
+        def bad(why):
+            button.enable(True)
+            note.configure(text=why or "Stopped. What was copied is kept.", fg=BAD if why else MUTED)
+        self.work(go, ok, bad)
 
     def look_at(self, path):
         self.b_next.enable(False)
@@ -437,8 +483,8 @@ class App:
     # 3: installing
 
     def page_install(self):
-        self.page(2, "Install", "Press Install and leave the rest to this window. The first time takes 1 to 2 hours, most of it on this PC; keep "
-                                "both on. Later versions take minutes.")
+        self.page(2, "Install", "Press Install and leave the rest to this window. The first time takes 15 minutes to an hour, by the speed of "
+                                "this PC and your network; keep both on. Later versions take minutes.")
         self.rows = {k: Row(self.main, t) for k, t in (
             ("tools", "Prepare this PC"), ("build", "Build the package from your game"), ("game", "Send your game to the PS5"),
             ("package", "Send MKWRecompMP to the PS5"), ("add", "Add it to the PS5's home screen"))}
@@ -645,6 +691,22 @@ def shots(folder: str) -> None:
     root.destroy()
 
 
+def go_through(app: App, address: str, nup: str) -> None:
+    """Presses what a player would, each button once it can be pressed."""
+    app.address.delete(0, "end")
+    app.address.insert(0, address)
+    app.settings["game"] = nup
+    app.connect()
+
+    def when_next(page, then):
+        if app.b_next.on:
+            then()
+            page and app.root.after(200, page)
+        elif app.b_next.winfo_exists():
+            app.root.after(200, when_next, page, then)
+    when_next(lambda: when_next(lambda: app.b_go.press(), app.page_install), app.page_game)
+
+
 def main() -> None:
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)      # sharp text on a scaled screen
@@ -654,7 +716,9 @@ def main() -> None:
         shots(sys.argv[sys.argv.index("--shots") + 1])
         return
     root = tk.Tk()
-    App(root)
+    app = App(root)
+    if "--go" in sys.argv:
+        go_through(app, *sys.argv[sys.argv.index("--go") + 1:][:2])
     root.mainloop()
 
 
