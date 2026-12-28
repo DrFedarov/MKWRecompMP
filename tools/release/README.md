@@ -41,6 +41,22 @@ its size and SHA-256: `make_zips.py` checks it). The mod zip carries
 Tag `v<version>`, marked **Latest**. Every mod on the Stable channel offers it in Options › About; a server that names
 it as `minModVersion` makes it required for online play there.
 
+## PS5 release: `ps5-v<version>`
+
+The PS5 has releases of its own, with the version of the mod that is in it. Nothing of a PC's release is in them, and the mod's
+updater, the README's links and the server's image pass them by (never "Latest").
+
+1. Make the ready Linux only when something in `ps5/toolchain/` or `ps5/installer/image/` changed: raise `IMAGE` in
+   `ps5/installer/image/make_image.sh`, run it, and write its size, SHA-256 and address into `ps5/installer/tools.json`. It is an
+   asset of the first release that needs it; later ones name that same address.
+2. `ps5/build/build.sh` with your own `.nup`, and try the package on a PS5. It also leaves Infinity's library where `make.py`
+   takes it from.
+3. Commit and push. `tools/release/ps5.ps1 [-Tools <the ready Linux>]` makes the installer, signs `SHA256SUMS`, and puts them into
+   a **draft**, with the notes of `tools/release/ps5-notes.md`. `-DryRun` uploads nothing.
+4. Install with the draft's own files, then `tools/release/ps5.ps1 -Publish`.
+
+Never put a `PPSA99180.ffpkg` or a `.nup` in a release: they are the game.
+
 ## Test version (the alpha channel): `X.Y.Z-rc.N`
 
 The same four steps with a version like `1.7.1-rc.1`. The scripts then, by themselves:

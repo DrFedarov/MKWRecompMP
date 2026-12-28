@@ -47,20 +47,17 @@ def tools() -> dict:
 # ----- the player's game file
 
 def game_version(path: str) -> str:
-    """ "1.9.0" for a .nup of a version this can build; Problem for any other file. Reads a few KB."""
+    """ "1.9.0" for a .nup of a version this can build; Problem for any other file."""
     port = HERE / "port" if (HERE / "port").is_dir() else HERE.parent / "port"
     for p in (port / "tools/prepare", port / "recomp"):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
     try:
-        import compression.zstd     # noqa: F401  (Python 3.14; nup.py asks for it, what is read here is stored raw)
+        import compression.zstd     # noqa: F401  (Python 3.14, which nup.py is written for)
     except ImportError:
-        z = types.ModuleType("compression.zstd")
-        z.DecompressionParameter = types.SimpleNamespace(window_log_max=0)
-        pkg = types.ModuleType("compression")
-        pkg.zstd = z
-        sys.modules.setdefault("compression", pkg)
-        sys.modules.setdefault("compression.zstd", z)
+        from backports import zstd
+        sys.modules["compression"] = types.ModuleType("compression")
+        sys.modules["compression"].zstd = sys.modules["compression.zstd"] = zstd
     import nup
     import versions
     if not nup.is_nup(Path(path)):
@@ -68,15 +65,11 @@ def game_version(path: str) -> str:
     try:
         n = nup.Nup(Path(path))
         main = n.files("exefs").get("main")
-    except (ValueError, OSError) as e:
+        head = n.read(main)[:0x48] if main else b""
+    except (ValueError, OSError, sys.modules["compression.zstd"].ZstdError) as e:
         raise Problem(f"This .nup can't be read: it may not have been copied whole ({e}).") from e
     if not main:
         raise Problem("This .nup has no game in it (only an update or extra content?).")
-    if main.zstd:
-        return "?"                  # the build says it
-    with open(path, "rb") as f:
-        f.seek(main.offset)
-        head = f.read(0x48)
     try:
         v = versions.detect_id(versions.build_id_of(head))
     except ValueError:
@@ -286,20 +279,24 @@ class Builder:
                           "or one that was just plugged in) and choose it again.")
         total = sum(w for _, _, w in STEPS)
         names = [n for n, _, _ in STEPS]
-        failed = ""
+        failed, done, weight = "", 0, 0       # the shares of the steps before this one, and this one's
         self.proc = subprocess.Popen(
-            ["wsl.exe", *in_linux("env", "INFINITY_LIB=/src/ps5/lib/libinfinity.a", "bash", "/src/ps5/build/build.sh", where)],
+            ["wsl.exe", *in_linux("env", "PROGRESS=1", "INFINITY_LIB=/src/ps5/lib/libinfinity.a", "bash", "/src/ps5/build/build.sh", where)],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **NO_WINDOW)
         killer = threading.Thread(target=self._kill_when, args=(self.proc, cancel), daemon=True)
         killer.start()
         for raw in self.proc.stdout:
             line = text_of(raw).rstrip()
+            if m := re.match(r"    (\d+) %$", line):
+                progress(done + weight * int(m.group(1)) / 100, total)
+                continue
             self.log(line)
             if m := re.match(r"==> (\w+)", line):
                 if m.group(1) in names:
                     i = names.index(m.group(1))
+                    done, weight = sum(w for _, _, w in STEPS[:i]), STEPS[i][2]
                     say(STEPS[i][1])
-                    progress(sum(w for _, _, w in STEPS[:i]), total)
+                    progress(done, total)
             elif line.startswith("FAILED: "):
                 failed = line[8:]
         rc = self.proc.wait()

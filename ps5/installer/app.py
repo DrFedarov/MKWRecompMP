@@ -422,7 +422,7 @@ class App:
             self.remember(game=path)
             size = os.path.getsize(path)
             here = self.status and self.status.game
-            text = f"Mario Kart World {version}  ·  {size_text(size)}" if version != "?" else size_text(size)
+            text = f"Mario Kart World {version}  ·  {size_text(size)}"
             if here:
                 text += "\nIt is on your PS5 already." if here.size == size else ("\nYour PS5 has another file of the game. This one takes its place; "
                                                                                  "the other is kept beside it.")

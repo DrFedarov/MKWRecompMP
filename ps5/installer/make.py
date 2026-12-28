@@ -5,10 +5,11 @@
 
 It carries the source of the last commit (only what a build reads), so commit first, and Infinity's library for the PS5, which
 ps5/build/build.sh left in /work, so that no player needs Rust. It has nothing of the game: the check at the end says so.
-tools.json names the ready Linux it downloads (image/make_image.sh). Needs `pip install pyinstaller`.
+tools.json names the ready Linux it downloads (image/make_image.sh). Needs `pip install pyinstaller backports.zstd`.
 """
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -17,6 +18,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+GIT = shutil.which("git") or "git"      # by its full path: on Windows git may be a .cmd
+sys.path.insert(0, str(ROOT / "tools/release"))
+import folders  # noqa: E402  (refuses a file with a user's folder or a game server's address in it)
+
 SDK, NPLN = ROOT / "infinity-sdk", ROOT / "npln"
 LIBRARY = "/work/port/build/infinity/x86_64-sie-ps5/ps5/libinfinity.a"
 # what a build reads, per repository (paths of its last commit)
@@ -31,7 +36,7 @@ FORBIDDEN = {b"NSO0": "a Switch program", b"NUP\x01": "a game package", b"\x4f\x
 
 
 def git(repo, *args) -> bytes:
-    return subprocess.run(["git", "-C", str(repo), *args], check=True, stdout=subprocess.PIPE).stdout
+    return subprocess.run([GIT, "-C", str(repo), *args], check=True, stdout=subprocess.PIPE).stdout
 
 
 def source() -> str:
@@ -52,6 +57,7 @@ def source() -> str:
         for magic, what in FORBIDDEN.items():
             if data.startswith(magic):
                 sys.exit(f"{name} is {what}: it can't go in the installer")
+    folders.refuse("the installer", [(n, d) for n, (d, _) in files.items()])
     raw = BytesIO()
     with tarfile.open(fileobj=raw, mode="w") as t:      # the same files make the same bytes
         for name in sorted(files):

@@ -108,6 +108,10 @@ The step-by-step guide, including how to move over from the old MKWMP launcher w
 > [!TIP]
 > The MKWMP launcher is retired: its interface was merged into mkw-recomp 0.1.21. Releases from 1.7.0 ship only the mod and the server (the server also as a Docker image).
 
+### On a PS5
+
+With a PS5 that runs homebrew and your own copy of the game, **`MKWRecompMP-PS5-Setup.exe`** does the rest from a Windows PC: it looks at the console, builds the title from your copy, sends it and installs it. **[Play on a PS5](ps5/README.md)**.
+
 ## Host your own server
 
 <p align="center"><img src="assets/site/art/banner-server-3x1.webp" alt="" width="90%"></p>
@@ -219,15 +223,13 @@ python native/probe/build_plugin.py --target all --package     # -> native/probe
 
 `--zig PATH` picks the Zig binary. `native/voice` and `native/camera` build the voice and camera libraries the mod packs when they're present.
 
-**On the PS5 (MKWMP-PS5)**
+**On the PS5**
 
-MKWMP-PS5 is a native PS5 port of the game, built on [PortWorld-PS5](https://github.com/elmonomalvad0/PortWorld-PS5) by elmonomalvad0. It carries this repository as a git submodule. The console loads no libraries, so MKWMP-PS5 links the mod into its own title as a built-in plugin instead of loading it from a `mods` folder:
+[`ps5/`](ps5) is a native PS5 port of the game, built on [PortWorld-PS5](https://github.com/elmonomalvad0/PortWorld-PS5) by elmonomalvad0, with an installer for players. The console loads no libraries, so the mod is linked into the title as a built-in plugin instead of loaded from a `mods` folder. [ps5/README.md](ps5/README.md) has the whole build; for the mod's part alone:
 
 ```sh
 python native/probe/build_builtin.py           # writes builtin-plugin.json, fetches mbedTLS and Mozilla's CA roots (SHA-256 pinned)
 python native/probe/build_builtin.py --check   # compiles and links the PS5 sources for x86_64-freebsd with Zig
-# then, in MKWMP-PS5:  tools/build/build.py --target ps5 --plugin <this repo>/native/probe
-# and its link takes Infinity's library, from:  python3 infinity-sdk/ps5/build.py make --sdk <ps5-payload-sdk>
 ```
 
 The PS5 build defines `MKWMP_BUILTIN`. It has its own platform files (`plat_*_ps5.c`), HTTPS over mbedTLS with Mozilla's roots compiled in and name lookups through the console's resolver. Infinity's library, which a PC loads from the mod's folder, is linked into the title there (`INFINITY_LINKED`), with the same App ID: accounts, friends and the server list are the same. The player signs in once, with a phone and the QR code on Online > Account. Voice and camera are off there.
@@ -269,6 +271,7 @@ MKWMP_PREVIOUS_SERVER=<server> cargo test --manifest-path rust/Cargo.toml -p mkw
 | Path | What's there |
 | --- | --- |
 | [`native/`](native) | the MKWRecompMP mod for mkw-recomp (`probe`), and the voice and camera libraries |
+| [`ps5/`](ps5) | the PS5: the game's port, its build, and the installer that puts it on a player's console (GPL-3.0-or-later) |
 | [`rust/mkwmp`](rust/mkwmp) | the server binary `server`: `host`, `seat`, `lobby`, `keygen`, `admin` |
 | [`rust/rules`](rust/rules) | MKW's rules for the server: game versions, the referee, friend rooms, groups |
 | `npln/` | shared code (git submodule): seats and the queue, the server program, and the mod's client of both |
@@ -298,7 +301,7 @@ Requests that help obtain or copy games, keys or firmware, unlock paid content o
 ## Credits and license
 
 - Built on **[mkw-recomp](https://github.com/adriadam10/mkw-recomp)**, a static recompilation of MKW by [Adrià](https://github.com/adriadam10), released under the MIT License. Its new interface (0.1.21) comes from MKWRecompMP's launcher.
-- On the PS5, MKWRecompMP runs inside **MKWMP-PS5**, a native PS5 port of the game built on **[PortWorld-PS5](https://github.com/elmonomalvad0/PortWorld-PS5)** by [elmonomalvad0](https://github.com/elmonomalvad0), released under the GNU General Public License, version 3 or later. MKWMP-PS5 builds this mod into its title (see "On the PS5" above). This repository contains none of PortWorld's code. A PS5 title built with the mod combines the port (GPL, version 3 or later) with the mod (AGPL, version 3 or later): whoever distributes one must offer its complete source, both the port's and MKWRecompMP's.
+- On the PS5, MKWRecompMP runs inside a native port of the game, [`ps5/`](ps5), a modified version of **[PortWorld-PS5](https://github.com/elmonomalvad0/PortWorld-PS5)** by [elmonomalvad0](https://github.com/elmonomalvad0), released under the GNU General Public License, version 3 or later. That folder keeps that licence; [ps5/NOTICE](ps5/NOTICE) names everyone whose work is in it. A PS5 title built with the mod combines the port (GPL, version 3 or later) with the mod (AGPL, version 3 or later): whoever distributes one must offer its complete source, both the port's and MKWRecompMP's.
 - Built on NobodyPlaysLonelyNow by anarqz, https://github.com/InfinityMP/NobodyPlaysLonelyNow. Its seat client and server are under the GNU AGPL, version 3 or later, with [additional terms](https://github.com/InfinityMP/NobodyPlaysLonelyNow/blob/main/ADDITIONAL-TERMS.md).
 - Third-party components and their licenses: [NOTICE.md](NOTICE.md). The art in this repository is MKWRecompMP's own.
 

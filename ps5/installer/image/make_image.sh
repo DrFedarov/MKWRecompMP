@@ -6,7 +6,7 @@
 #
 # There is nothing of the game in it, nor NVIDIA's disassembler (ps5/port/sm86/spec/spec.py fetches that from NVIDIA on
 # the player's PC), nor this repository's own source, which the installer brings. So it changes only when the tools do:
-# then raise IMAGE below, and TOOLS in ../installer/tools.py with what this prints.
+# then raise IMAGE below, and TOOLS in ../installer/tools.json with what this prints.
 set -euo pipefail
 IMAGE=1
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd) TC=${TC:-/tc} WORK=${WORK:-/work}

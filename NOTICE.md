@@ -59,13 +59,13 @@ The third-party sources are fetched by `native/voice/fetch.ps1` (or `fetch.py`) 
 tarballs, pinned by SHA-256. Each tarball's own `COPYING`/`LICENSE` carries the full license text.
 The release zip includes those texts under `licenses/`.
 
-## MKWMP-PS5 and PortWorld-PS5
+## The PS5 port and PortWorld-PS5
 
-On the PS5 the MKWRecompMP mod runs inside MKWMP-PS5, a native PS5 port of the game built on
-PortWorld-PS5 by elmonomalvad0 (github.com/elmonomalvad0/PortWorld-PS5), released under the GNU General Public
-License, version 3 or later. MKWMP-PS5 carries this repository as a git submodule and links the mod into its own title
-as a built-in plugin, from `native/probe/builtin-plugin.json` (written by `native/probe/build_builtin.py`). This
-repository contains no PortWorld code, and the mod's releases do not ship it. A title built from both combines
+On the PS5 the MKWRecompMP mod runs inside a native port of the game, `ps5/`: a modified version of PortWorld-PS5 by
+elmonomalvad0 (github.com/elmonomalvad0/PortWorld-PS5), under the GNU General Public License, version 3 or later
+(`ps5/LICENSE`; everyone whose work is in it: `ps5/NOTICE`). It links the mod in as a built-in plugin, from
+`native/probe/builtin-plugin.json` (written by `native/probe/build_builtin.py`). The PC mod's releases do not ship any
+of it; the PS5 installer carries its source. A title built from both combines
 PortWorld's code (GPL, version 3 or later) with the mod (AGPL, version 3 or later, and the mod core's additional
 terms); GPLv3 and AGPLv3 section 13 allow it, and each part keeps its own license. Whoever distributes such a title
 must offer the complete corresponding source of both, and the title shows the mod's About page with the attribution

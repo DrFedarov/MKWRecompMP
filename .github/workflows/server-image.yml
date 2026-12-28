@@ -21,6 +21,8 @@ permissions:
 
 jobs:
   image:
+    # the PS5's releases (ps5-v1.2.3) have no server
+    if: ${{ !startsWith(inputs.tag || github.event.release.tag_name, 'ps5-') }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}

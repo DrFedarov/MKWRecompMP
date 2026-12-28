@@ -1,16 +1,16 @@
-MKWMP-PS5
-=========
+MKWRecompMP on the PS5
+======================
 
-MKWMP-PS5 runs Mario Kart World on the PlayStation 5, with the MKWMP online mod built in. It is a modified version of
-PortWorld-PS5 by elmonomalvad0 (https://github.com/elmonomalvad0/PortWorld-PS5), changed since 2026-12-01 (see the git
-history). It contains no game data, keys, firmware or Sony SDK files: the player supplies their own copy of the game.
+This folder (ps5/) runs Mario Kart World on the PlayStation 5, with the MKWRecompMP online mod built in. It is a modified version of
+PortWorld-PS5 by elmonomalvad0 (https://github.com/elmonomalvad0/PortWorld-PS5), changed since 2026-12-01 (as
+MKWMP-PS5 until it moved here). It contains no game data, keys, firmware or Sony SDK files: the player supplies their own copy of the game.
 
 License of the whole
 --------------------
-This repository is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later; full text in
-COPYING). A title built from it contains the MKWMP mod (mkwmp/, a git submodule), which since its version 2.0.16 is under the
-GNU Affero General Public License, version 3 or later, with the additional terms of NobodyPlaysLonelyNow
-(mkwmp/npln/ADDITIONAL-TERMS.md). Section 13 of both licenses allows the two to be combined; each part keeps its own. Every file keeps its own copyright and license: the parts under the MIT License, zlib License
+This folder is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later; full text in
+LICENSE). A title built from it contains the MKWRecompMP mod (the rest of this repository), which since its version 2.0.16 is
+under the GNU Affero General Public License, version 3 or later, with the additional terms of NobodyPlaysLonelyNow
+(../npln/ADDITIONAL-TERMS.md). Section 13 of both licenses allows the two to be combined; each part keeps its own. Every file keeps its own copyright and license: the parts under the MIT License, zlib License
 and other permissive licenses remain under them, and their notices must be kept in any copy.
 
 Copyright notices of included work
@@ -34,18 +34,18 @@ MIT License (text below):
 zlib License:
   - deko3d                              Copyright (C) 2018-2020 fincs        (full notice in port/runtime/gfx/nvn/tex/nvn_tex.c)
 
-GPL-3.0-or-later (COPYING):
+GPL-3.0-or-later (LICENSE):
   - PortWorld-PS5                       Copyright (C) 2026 elmonomalvad0    (the PS5 port this project is built on)
   - PS5_Vulkan                          Copyright (C) 2026 Mihawk-99; Copyright (C) 2026 BlackBearReloaded
   - Longshot, Hookshot                  Copyright (C) 2026 the Longshot contributors; NotRexed and the Hookshot contributors
   - PS5_MihawkGen                       Copyright (C) 2026 Mihawk          (port/runtime/third_party/mihawkgen)
 
-AGPL-3.0-or-later (mkwmp/LICENSE):
-  - MKWMP                               Copyright (C) 2026 Alexandre   (mkwmp/, a git submodule; its NOTICE.md)
-  - NobodyPlaysLonelyNow                Copyright (C) 2026 anarqz and contributors    (mkwmp/npln)
+AGPL-3.0-or-later (../LICENSE):
+  - MKWRecompMP                         Copyright (C) 2026 Alexandre   (this repository; ../NOTICE.md)
+  - NobodyPlaysLonelyNow                Copyright (C) 2026 anarqz and contributors    (../npln)
     Built on NobodyPlaysLonelyNow by anarqz, https://github.com/InfinityMP/NobodyPlaysLonelyNow
 
-Linked into the title from the Infinity SDK (mkwmp/infinity-sdk, MIT): its library, with Rust's standard library, rustls,
+Linked into the title from the Infinity SDK (../infinity-sdk, MIT): its library, with Rust's standard library, rustls,
 ring and the other crates in its Cargo.lock, under the MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0 and
 CDLA-Permissive-2.0 licenses.
 
@@ -54,7 +54,7 @@ AMD FidelityFX, Roboto, Nunito (SIL Open Font License 1.1: port/runtime/ui/fonts
 nvsass-disassembler and DocumentSASS.
 
 Mario Kart World, Nintendo Switch and Nintendo Switch 2 are trademarks of Nintendo. PlayStation and PS5 are trademarks
-of Sony Interactive Entertainment. MKWMP-PS5 is not affiliated with or endorsed by either.
+of Sony Interactive Entertainment. MKWRecompMP is not affiliated with or endorsed by either.
 
 
 MIT License

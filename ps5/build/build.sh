@@ -20,10 +20,20 @@ for f in npln/mod-core/src/plat.h infinity-sdk/ps5/build.py; do
 done
 READY=; [[ -f $TC/IMAGE ]] && READY=1               # the installer's Linux (ps5/installer/image): nothing to set up
 L=${LOGS:-/root/mkwmp-build}; mkdir -p "$L" "$OUT"
+# "progress 100 11604" (translate.py) and "[12/340]" (ninja) as "    3 %", for the installer (PROGRESS=1)
+share() {
+    local line p was=
+    while IFS= read -r line; do
+        [[ ${PROGRESS:-} && ( $line =~ ^progress\ ([0-9]+)\ ([0-9]+) || $line =~ ^\[([0-9]+)/([0-9]+)\] ) ]] || continue
+        p=$((100 * BASH_REMATCH[1] / BASH_REMATCH[2]))
+        [[ $p == "$was" ]] || echo "    $p %"
+        was=$p
+    done
+}
 step() {
     local n=$1 t=$SECONDS; shift
     echo "==> $n"
-    "$@" > "$L/$n.log" 2>&1 || { tail -n 40 "$L/$n.log"; echo "FAILED: $n (log $L/$n.log)"; exit 1; }
+    "$@" 2>&1 | tee "$L/$n.log" | share || { tail -n 40 "$L/$n.log"; echo "FAILED: $n (log $L/$n.log)"; exit 1; }
     echo "    done in $((SECONDS-t)) s"
 }
 export DEBIAN_FRONTEND=noninteractive PATH=/opt/venv/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH
@@ -73,7 +83,7 @@ if [[ $(cat build/.shaders-version 2>/dev/null) != "$GAME" ]]; then rm -f build/
 [ -f build/shaders/index.csv ] || step extract "$PY" tools/shaders/extract.py --romfs "$NUP" --exefs game/exefs --out build/shaders
 [ -f build/pipeline-pairs.bin ] || step pairs "$PY" tools/shaders/pipeline_pairs.py --shaders build/shaders --out build/pipeline-pairs.bin
 echo "$GAME" > build/.shaders-version
-step translate "$PY" tools/shaders/translate.py --shaders build/shaders --out build/spirv --spec build/sm86/instructions.json --no-validate --jobs "$(nproc)"
+step translate "$PY" tools/shaders/translate.py --shaders build/shaders --out build/spirv --spec build/sm86/instructions.json --no-validate --progress --jobs "$(nproc)"
 step pack "$PY" tools/shaders/pack.py --dir build/spirv
 
 # The mod, built in. Its version is the mod's own: a server can refuse one that is older than its minimum
