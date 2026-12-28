@@ -16,8 +16,10 @@ REMAP = [f"-ffile-prefix-map={HOME}=~", f"-ffile-prefix-map={ROOT}=mkwmp"]
 A_USERS_FOLDER = re.compile(rb"(?i:[a-z]:[\\/]{1,2}users)[\\/]{1,2}[^\\/\x00-\x1f\"<>|:*?]{1,64}[\\/]|/(?:home|Users)/[\w.-]+/")
 # Infinity's own addresses, which the library has: accounts, and the list of servers. d and r are their last letters: a
 # compiler compares a text 16 bytes at a time and keeps such an end of it ("d.infinitymp.dev") as a constant of its own.
-# On Linux it may stand right behind two of the constants of Rust's hash tables ("uespemos", "arenegyl"): one word to see.
-SERVICES = (b"id", b"beholder", b"d", b"r", b"uespemosarenegyld")
+SERVICES = (b"id", b"beholder", b"d", b"r")
+# Such an end may stand right behind the constants of Rust's hash tables (SipHash's "somepseudorandomlygeneratedbytes", eight
+# letters at a time and backwards), in any order: one word to see, so they are taken out first.
+HASH_CONSTANTS = re.compile(rb"uespemos|modnarod|arenegyl|setybdet")
 NOT_SERVERS = (b"1.1.1.1",)   # the library asks the system which way out it has, and sends nothing there
 A_HOST = re.compile(rb"(?i)([a-z0-9-]+)\.(?:infinitymp|anarqz)\.dev")
 AN_ADDRESS = re.compile(rb"(?i)(https?://)?(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])(:\d{2,5}\b)?")
@@ -32,7 +34,7 @@ def rust():
 def servers(data):
     """The game servers that data names: a host of Infinity's domains but its own two services, or a public IPv4 address as
     a server has it (http://... or with a port)."""
-    hosts = [m[0] for m in A_HOST.finditer(data) if m[1].lower() not in SERVICES]
+    hosts = [m[0] for m in A_HOST.finditer(HASH_CONSTANTS.sub(b"\0", data)) if m[1].lower() not in SERVICES]
     ips = [m[0] for m in AN_ADDRESS.finditer(data) if (m[1] or m[3]) and m[2] not in NOT_SERVERS and public(m[2])]
     return sorted({n.decode() for n in hosts + ips})
 
