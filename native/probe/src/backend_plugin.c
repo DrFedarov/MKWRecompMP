@@ -319,6 +319,13 @@ static int decide_settings(const MkwPluginApi *api) {
     c.watch_friends = 0;
     c.lang_pt = lang_pt;
     seatapi_set_mod_version(MKWMP_VERSION);   // a server that lets only its newest release online checks it at the join
+    // What this build runs on, for the platform icon on the launcher's lobby cards only (nothing in the game shows it). The
+    // seat server takes the Infinity pass's word first, once the SDK says it there; this covers the builds before that.
+#ifdef __PROSPERO__
+    seatapi_set_platform(SEATAPI_PS5);
+#else
+    seatapi_set_platform(SEATAPI_PC);
+#endif
     seatd_start(&c);
     launcher_set_direct(seatd_request);
     char mode[16] = "";
