@@ -16,6 +16,8 @@ game here, no keys, and nothing that removes a copy protection.
 2. Type your PS5's IP address. It shows what is on the PS5: whether ShadowMountPlus runs, which version is installed, whether
    your game is there.
 3. Choose your `.nup`, or have it copied from the PS5 when it is there already.
+   **Just updating?** Press Skip: the game on the PS5 stays as it is, and so do your saves and settings. The build still reads the
+   game on your PC; when it is not there, it is copied from the PS5 first.
 4. Press Install, and leave it. It builds the package from your game, sends both to the PS5 and has ShadowMountPlus add the title.
    If the game is open on the PS5, it asks you to close it.
 

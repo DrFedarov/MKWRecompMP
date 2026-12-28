@@ -1,7 +1,7 @@
 """MKWRecompMP for PS5: one window that takes a player from their own copy of the game to a title on their PS5.
 
     1. Your PS5       its address; what is on it now
-    2. Your game      the player's .nup
+    2. Your game      the player's .nup; an update may skip it, and the game on the PS5 stays as it is
     3. Install        builds the package on this PC, sends it and the game, has ShadowMountPlus add it
     4. Ready to play
 
@@ -45,6 +45,11 @@ LOG = machine.HOME / "log.txt"
 def duration(seconds: float) -> str:
     m = max(1, round(seconds / 60))
     return f"about {m} min" if m < 60 else f"about {m // 60} h {m % 60:02d} min"
+
+
+def same_game(path: str, game: console.GameFile) -> bool:
+    """Whether a file of this PC is the game that is on the PS5 (by size, as Console.send_game tells it)."""
+    return bool(path) and os.path.isfile(path) and os.path.getsize(path) == game.size
 
 
 class Pace:
@@ -180,6 +185,7 @@ class App:
         self.console: Console | None = None
         self.status: Status | None = None
         self.version = ""
+        self.update = False         # page 2 was skipped: the game on the PS5 is left alone
         self.notes: list[str] = []
         self.awake = machine.Awake()
         try:
@@ -419,12 +425,37 @@ class App:
         if self.status and self.status.game:
             self.b_fetch.pack(side="left", padx=10)
         self.fetch_bar = Bar(c)
-        self.b_next = Button(self.foot, "Next", self.page_install)
+        self.b_skip = None
+        if self.status and self.status.game and (self.status.package is not None or self.status.folder_install):
+            c = self.card()
+            self.b_skip = Button(c, "Skip", self.skip_game, main=False)
+            self.b_skip.pack(side="right", padx=(12, 0))
+            self.text(c, "Skip if you're just updating", bold=True)
+            self.skip_note = self.text(c, "", MUTED, 10, pady=(2, 0))
+            self.skip_note.configure(wraplength=int(360 * self.scale))
+            self.say_skip()
+        self.b_next = Button(self.foot, "Next", self.choose_game)
         self.b_next.pack(side="right")
         Button(self.foot, "Back", self.leave_game, main=False).pack(side="right", padx=10)
         self.b_next.enable(False)
         if (p := self.settings.get("game")) and os.path.isfile(p):
             self.look_at(p)
+
+    def choose_game(self):
+        self.update = False
+        self.page_install()
+
+    def say_skip(self):
+        """What Skip does, by whether this PC has the game that is on the PS5."""
+        text = "The game on your PS5 stays as it is."
+        if not same_game(self.settings.get("game", ""), self.status.game):
+            text += (" This PC needs a copy of it to build the update: it is copied from your PS5 first, once "
+                     f"({size_text(self.status.game.size)}).")
+        self.skip_note.configure(text=text)
+
+    def skip_game(self):
+        self.update = True
+        self.page_install()
 
     def pick(self):
         title, folder = "Your copy of Mario Kart World", os.path.dirname(self.settings.get("game", ""))
@@ -444,12 +475,14 @@ class App:
             return
         self.b_fetch.enable(False)
         self.b_next.enable(False)
+        if self.b_skip:
+            self.b_skip.enable(False)       # it may copy the same file
         self.cancel = threading.Event()
         game, cancel, pace, last = self.status.game, self.cancel, Pace(), [0.0]
         self.game_name.configure(text=game.name)
         self.game_note.configure(text="Copying it from your PS5...", fg=MUTED)
         self.fetch_bar.pack(fill="x", pady=(12, 0))
-        note, bar, button = self.game_note, self.fetch_bar, self.b_fetch
+        note, bar, buttons = self.game_note, self.fetch_bar, [b for b in (self.b_fetch, self.b_skip) if b]
 
         def show(done, total):
             note.configure(text="Copying it from your PS5:  " + pace.text(done, total))
@@ -461,19 +494,24 @@ class App:
                 self.ui(show, done, total)
 
         def go():
-            home = machine.HOME / "game"
-            folder = home if home.is_dir() else machine.roomy_folder(game.size + machine.ROOM, "for your game and the build") / "game"
-            return str(self.console.fetch_game(game, folder, progress, cancel))
+            return self.game_from_ps5(game, progress, cancel)
 
         def ok(path):
             bar.pack_forget()
-            button.enable(True)
+            for b in buttons:
+                b.enable(True)
             self.look_at(path)
 
         def bad(why):
-            button.enable(True)
+            for b in buttons:
+                b.enable(True)
             note.configure(text=why or "Stopped. What was copied is kept.", fg=BAD if why else MUTED)
         self.work(go, ok, bad)
+
+    def game_from_ps5(self, game, progress, cancel) -> str:
+        home = machine.HOME / "game"
+        folder = home if home.is_dir() else machine.roomy_folder(game.size + machine.ROOM, "for your game and the build") / "game"
+        return str(self.console.fetch_game(game, folder, progress, cancel))
 
     def look_at(self, path):
         self.b_next.enable(False)
@@ -486,12 +524,18 @@ class App:
             size = os.path.getsize(path)
             here = self.status and self.status.game
             text = f"Mario Kart World {version}  ·  {size_text(size)}"
-            if here:
-                text += "\nIt is on your PS5 already." if here.size == size else ("\nYour PS5 has another file of the game. This one takes its place; "
-                                                                                 "the other is kept beside it.")
-            self.game_note.configure(text=text, fg=GOOD)
+            other = here and here.size != size
+            if other:
+                there = self.status.record.get("game")
+                text += (f"\nThis is not the game file on your PS5{f', which is {there}' if there and there != version else ''}. If you go on, "
+                         "this one takes its place, and the other is kept beside it.")
+            elif here:
+                text += "\nIt is on your PS5 already."
+            self.game_note.configure(text=text, fg=WARN if other else GOOD)
             self.b_next.enable(True)
             self.b_next.focus_set()
+            if self.b_skip:
+                self.say_skip()
 
         def bad(why):
             self.game_note.configure(text=why, fg=BAD)
@@ -502,8 +546,9 @@ class App:
     def page_install(self):
         self.page(2, "Install", "Press Install and leave the rest to this window. The first time takes 15 minutes to an hour, by the speed of "
                                 "this PC and your network; keep both on. Later versions take minutes.")
+        game = ("game", "Your game, on the PS5 already" if self.update else "Send your game to the PS5")
         self.rows = {k: Row(self.main, t) for k, t in (
-            ("tools", "Prepare this PC"), ("build", "Build the package from your game"), ("game", "Send your game to the PS5"),
+            ("tools", "Prepare this PC"), ("build", "Build the package from your game"), game,
             ("package", "Send MKWRecompMP to the PS5"), ("add", "Add it to the PS5's home screen"))}
         for r in self.rows.values():
             r.pack(fill="x", pady=(0, 6))
@@ -528,8 +573,9 @@ class App:
             r.state("wait", "")
             r.says = ""
         LOG.unlink(missing_ok=True)
-        path = self.settings["game"]
-        self.log(f"{NAME}: {(machine.HERE / 'source.id').read_text().strip() if (machine.HERE / 'source.id').is_file() else 'dev'}, game {self.version}")
+        path = self.settings.get("game", "")
+        self.log(f"{NAME}: {(machine.HERE / 'source.id').read_text().strip() if (machine.HERE / 'source.id').is_file() else 'dev'}, "
+                 + ("an update with the game on the PS5" if self.update else f"game {self.version}"))
         self.awake.start()
         self.work(lambda: self.install_all(path), self.installed, self.stopped)
 
@@ -551,9 +597,14 @@ class App:
         return progress, lambda text: self.ui(row.say, text)
 
     def install_all(self, path):
-        """The PC's part and the game's 22 GB go side by side; then the package, which needs both."""
+        """The PC's part and the game's 22 GB go side by side; then the package, which needs both. An update leaves the game on
+        the PS5 alone: the build reads the same file on this PC, copied from there when it isn't here."""
         b = builder.Builder(self.log)
         rows, errors, made = self.rows, [], []
+        source = [] if self.update else [path]
+        have_source = threading.Event()
+        if source:
+            have_source.set()
 
         def part(fn):
             def run():
@@ -575,10 +626,13 @@ class App:
                 self.ui(rows["tools"].state, "failed")
                 raise
             self.ui(rows["tools"].state, "done", "")
+            while not have_source.wait(0.3):
+                if self.cancel.is_set():
+                    raise Cancelled()
             self.ui(rows["build"].state, "run", "")
             p, say = self.report("build")
             try:
-                made.append(b.build(path, p, say, self.cancel))
+                made.append(b.build(source[0], p, say, self.cancel))
             except Exception:
                 self.ui(rows["build"].state, "failed")
                 raise
@@ -595,7 +649,23 @@ class App:
                 raise
             self.ui(rows["game"].state, "done", "" if sent else "It was there already")
 
-        for t in [part(on_this_pc), part(the_game)]:
+        def the_game_stays():
+            game, found = self.status.game, path
+            try:
+                if not same_game(path, game):
+                    p, say = self.report("game", True)
+                    say("Copying it to this PC, for the build.")
+                    found = self.game_from_ps5(game, p, self.cancel)
+                self.log(f"game {builder.game_version(found)}")
+            except Exception:
+                self.ui(rows["game"].state, "failed")
+                raise
+            self.ui(self.remember_game, found)
+            source.append(found)
+            have_source.set()
+            self.ui(rows["game"].state, "done", "Skipped: it stays as it is")
+
+        for t in [part(on_this_pc), part(the_game_stays if self.update else the_game)]:
             t.join()
         if errors:
             raise next((e for e in errors if not isinstance(e, Cancelled)), errors[0])
@@ -618,6 +688,9 @@ class App:
             raise
         self.ui(rows["add"].state, "done", "")
         return added
+
+    def remember_game(self, path):
+        self.remember(game=path)
 
     def finish(self):
         self.busy = False
@@ -690,6 +763,10 @@ def shots(folder: str) -> None:
     app.game_note.configure(text="Mario Kart World 1.9.0  ·  21.9 GB\nIt is on your PS5 already.", fg=GOOD)
     app.b_next.enable(True)
     shot("2-game")
+    app.skip_game()
+    app.rows["game"].state("done", "Skipped: it stays as it is")
+    shot("3-install-update")
+    app.update = False
     app.page_install()
     r = app.rows
     r["tools"].state("done", "")

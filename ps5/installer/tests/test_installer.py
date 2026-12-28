@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
@@ -128,6 +129,48 @@ class WithPs5(unittest.TestCase):
         self.assertEqual((t / "mkwmp/profile/save").read_bytes(), b"mine")
         self.assertFalse((t / "eboot.bin").exists())
         self.assertEqual(sorted(p.name for p in next(t.glob("older-install-*")).iterdir()), ["eboot.bin", "sce_sys"])
+
+    def test_an_update_leaves_the_game_alone(self):
+        """Page 2 skipped: nothing is sent but the package, and the build reads the same game on this PC, copied from the PS5
+        when this PC has none or another one."""
+        game = self.home / "PPSA99180/mkwmp/mine.nup"
+        game.parent.mkdir(parents=True)
+        game.write_bytes(PKG)
+        self.ps5.package.write_bytes(b"old")
+        pc = Path(self.dir.name) / "pc"
+        (pc / "game").mkdir(parents=True)
+        same, other = pc / "same.nup", pc / "other.nup"
+        same.write_bytes(PKG)
+        other.write_bytes(b"1.8.0")
+        made = pc / "made.ffpkg"
+        made.write_bytes(PKG)
+        built = []
+
+        class Built:
+            def __init__(self, _log):
+                pass
+
+            def prepare(self, *_a):
+                pass
+
+            def build(self, nup, *_a):
+                built.append(Path(nup).read_bytes())
+                return made, RECORD
+        for here, copied in ((str(same), False), ("", True), (str(other), True)):
+            a = app.App.__new__(app.App)
+            a.console, a.status, a.cancel, a.update, a.notes, a.settings = self.console, self.console.status(), threading.Event(), True, [], {"game": here}
+            a.rows, a.log = mock.MagicMock(), quiet
+            a.ui = lambda fn, *args: fn(*args)
+            a.remember = lambda **kw: a.settings.update(kw)
+            with mock.patch.object(builder, "Builder", Built), mock.patch.object(builder, "game_version", return_value="1.9.0"), \
+                    mock.patch.object(machine, "HOME", pc), mock.patch.object(self.console, "send_game", self.fail):
+                self.assertTrue(a.install_all(here))
+            self.assertEqual(built.pop(), PKG)
+            self.assertEqual(a.settings["game"], str(pc / "game/mine.nup") if copied else here)
+            self.assertEqual((pc / "game/mine.nup").exists(), copied)
+            (pc / "game/mine.nup").unlink(missing_ok=True)
+            self.assertEqual(sorted(p.name for p in game.parent.iterdir()), ["installer.json", "mine.nup"])
+            self.assertEqual(self.ps5.package.read_bytes(), PKG)
 
     def test_only_its_own_unfinished_copies_go(self):
         for n in ("PPSA99180.0123456789ab.part", "PPSA99180.0123456789ab", "PPSA11111.ffpkg", "PPSA99180.notes"):
