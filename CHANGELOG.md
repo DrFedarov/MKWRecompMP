@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
+## 2.1.3 — 2026-12-28
+
+**Not required**: 2.1.2 keeps playing online, on the same servers and in the same races. The game's own part is unchanged.
+- **Cross-play icons on the Infinity Launcher**: the mod tells the seat server what it runs on when it asks for a seat (`seatapi_set_platform`): the PS5 build says PS5 (3), every other build PC (1). The launcher shows a Switch or PS5 icon next to those players on its Lobbies cards and in "Players in this lobby". Nothing in the game shows it. It is the player's own word, for the icon only, never for a rule. Once the Infinity SDK says the platform in the player's pass, the seat takes the pass's word first.
+- **The seat server (in the server zip) is npln 0a538eb**: the live lobbies carry each player's platform, read from the Infinity pass first and else from the join. A server before it ignores the field, so mod and server can be updated in either order. npln-protocol is 2480d67: a room can outlive its host where the game's rules hand it on.
+
 ## 2.1.2 — 2026-12-28
 
 **Required online**: every player of a lobby must run the same race rule, so servers set `[seats] min_mod_version = "2.1.2"`. A 2.1.1 player would race the intermission while the others race the course.

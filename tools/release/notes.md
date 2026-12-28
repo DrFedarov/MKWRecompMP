@@ -1,3 +1,15 @@
+**MKWRecompMP 2.1.3**: the Infinity Launcher shows who plays on a PS5.
+
+**Cross-play**
+
+- **A PS5 icon in the launcher's lobbies.** On the Lobbies tab, players on a PS5 get a small icon next to their name, on the lobby cards and in "Players in this lobby". Nothing changes in the game itself.
+- **PS5 players: update so it shows for you.** The launcher knows you're on a PS5 once you play this version. Make the game again with the new `MKWRecompMP-PS5-Setup` from this release.
+
+**Updating**
+
+- **Not required.** 2.1.2 keeps playing online, in the same lobbies.
+
+---
 **MKWRecompMP 2.1.2**: more 3-lap races online, and RANDOM gives 3 laps.
 
 **Playing online**
