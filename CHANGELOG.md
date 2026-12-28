@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
+## 2.1.2 — 2026-12-28
+
+**Required online**: every player of a lobby must run the same race rule, so servers set `[seats] min_mod_version = "2.1.2"`. A 2.1.1 player would race the intermission while the others race the course.
+- **Mixed Classic VS is back online: about 1 race in 3 an intermission, the others 3 laps on a course** (the user's decision of 2026-12-28; the 2.0.19 rule). When the game adds a race's course c to its raced list, the next race is an intermission when fmix32(c) % 3 == 0, else a course, and the mod sets `MKW_CLASSIC_VS` to match while race c is run. Every draw of the host leaves out only the newest 8 races again (`COURSEVOTE_KEEP_RACED`), since 2 races in 3 are on the 30 courses. `MKWMP_NO_MIXED_CLASSIC=1` turns it off for a test (every player of the lobby must set it); `MKWMP_MIXED_CLASSIC` is no longer read. Classic Grand Prix stays off online.
+- **Course vote: RANDOM is 3 laps in 999 votes in 1000, not 9 in 10.** Players saw RANDOM give an intermission on 2.0.21 (two videos, 2026-12-28). Read in 1.9.0: an option's +4 is the race itself. Options 1 to 3 are the current area's roads (its CourseEx), so intermissions. The game's own Random is a course of a far area (0x1dd9af0, kept only when 0xca6fd0 says it is a course), so 3 laps, until the copy step puts one of the three over it 3 times in 4. 2.0.21 drew again up to 8 times, which left 1 vote in 10 with the copy. The host now draws again up to 24 times (`COURSEVOTE_RANDOM_TRIES`; 4 draws on average). The draw can't be found first and repeated (the game seeds its exclusions from the clock, 0xcf4af0), and its send takes arguments on the stack that the plugin API can't pass. So it is still drawn again. A new host that draws inside the vote itself still can't. With mixed Classic VS, Random is 3 laps in every race on a course anyway: there the roads lead to courses.
+
 ## 2.1.1 — 2026-12-28
 
 **Not required**: 2.1.0 keeps playing online, on the same servers and in the same races.

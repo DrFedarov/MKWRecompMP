@@ -129,6 +129,12 @@ static struct { uint64_t node, ms; int drew; } g_send;
 // The vote node in which this game has no options, since when, and its last such frame
 static struct { uint64_t node, since, last; } g_wait;
 static int g_again;   // inside a draw of ours: the hook only passes it on
+static volatile int32_t g_mixed;   // coursevote_set_mixed: every draw leaves out only the newest COURSEVOTE_KEEP_RACED
+
+void coursevote_set_mixed(int on) { plat_store(&g_mixed, on ? 1 : 0); }
+
+// The races the host's first draw of a set leaves out: the game's own list, or with mixed Classic VS its newest few
+static int keep_first(void) { return plat_load(&g_mixed) ? COURSEVOTE_KEEP_RACED : 0; }
 static volatile int32_t g_drawing;   // the host's lists are cut (draw): not this game's history for other threads
 
 // Run the node's enter with the host's raced list cut to `keep` races and its destinations to `keep_dests` (0: as they
@@ -180,7 +186,7 @@ static int random_copy(const struct game_addrs *a, uint64_t node) {
 // first, as the first draw does, so a slot that gets none shows (and is drawn again with the lists cut) instead of
 // keeping the last draw's. opt: the options after it. 1 when the last draw (the one sent last) has all four.
 static int real_random(Cpu *c, const struct game_addrs *a, uint64_t node, uint32_t opt[OPTIONS]) {
-    static const int keep[] = {0, COURSEVOTE_KEEP_RACED, 1}, keep_dests[] = {0, 1, 1};
+    const int keep[] = {keep_first(), COURSEVOTE_KEEP_RACED, 1}, keep_dests[] = {0, 1, 1};
     int copy = random_copy(a, node), was = copy, tries = 0, full = 1;
     if (copy < 0) return 1;
     uint32_t course = opt[3];
@@ -210,7 +216,8 @@ static void hook_draw(Cpu *c) {
     const uint8_t *raced = at(rd64(at(g + a->cv_raced)));
     uint32_t last = coursevote_newest(raced);
     int32_t n_raced = last ? rds32(raced + L_COUNT) : 0;
-    // the game's own call first (the plugin API needs c->pc as it came), with the game's own lists.
+    // the game's own call first (the plugin API needs c->pc as it came), with the game's own lists (with mixed Classic
+    // VS only the newest COURSEVOTE_KEEP_RACED races left out: 2 races in 3 are on courses, and 24 leave too few).
     // A slot the draw gives no course keeps what it held: last vote's course on a game that was the host before, which
     // looks like a full draw. Its course is cleared first, so the empty slot shows and is drawn again; put back on a
     // game that is not the host (whose enter draws nothing).
@@ -221,7 +228,7 @@ static void hook_draw(Cpu *c) {
         if (slot[i] && plat_mem_readable(at(slot[i])) >= 8) held[i] = rd32(at(slot[i] + 4)), wr32(at(slot[i] + 4), 0);
         else slot[i] = 0;
     }
-    draw(c, a, node, 0, 0, 1);
+    draw(c, a, node, keep_first(), 0, 1);
     uint64_t ret = c->x[0], gen = rd64(at(node + a->cv_gen));
     int host = gen && online_host(c, a);
     for (int i = 0; !host && i < OPTIONS; i++)
@@ -266,7 +273,7 @@ static int before_vote(Cpu *c, const struct game_addrs *a, uint64_t node, uint64
         return PASS;
     }
     // No second draw for a copied Random here: the guests are in the vote already and take the first full set
-    static const int keep[] = {0, COURSEVOTE_KEEP_RACED, 1}, keep_dests[] = {0, 1, 1};
+    const int keep[] = {keep_first(), COURSEVOTE_KEEP_RACED, 1}, keep_dests[] = {0, 1, 1};
     int full = draw_full(c, a, send, keep, keep_dests, 3, opt);
     g_send.drew = 1, g_send.ms = now;
     uint64_t gen = rd64(at(send + a->cv_gen));

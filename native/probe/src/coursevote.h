@@ -19,23 +19,33 @@
 // worse (the game prefers courses at a certain distance and goes back and forth between a few), and at least 9 courses
 // must be left: the game skips up to 5 per option at random.
 // From 2.0.19 to 2.0.20, 2 races in 3 were on the courses themselves (mixed Classic VS, hacks.h) and every draw of the
-// host left out only the newest 8 races. From 2.0.21 the races are the game's own again (intermissions, the user's
-// decision of 2026-12-23) and so is the host's first draw; a draw that left an option empty is done again with the
-// newest COURSEVOTE_KEEP_RACED races and destinations, then one (below). Only a list's head and count change, never a
+// host left out only the newest 8 races. From 2.0.21 to 2.1.1 the races were the game's own again (intermissions, the
+// user's decision of 2026-12-23) and so was the host's first draw. From 2.1.2 mixed Classic VS is on again (the user's
+// decision of 2026-12-28: about 1 race in 3 an intermission, and Random always 3 laps), and with it the 2.0.19 draws
+// (coursevote_set_mixed). A draw that left an option empty is done again with the newest COURSEVOTE_KEEP_RACED races
+// and destinations, then one (below). Only a list's head and count change, never a
 // course in it, and they are put back after it, for the game's other readers.
 //
 // Random (2.0.21). The fourth option is Random. In 1.0.0 it is a course of its own, drawn without the pull towards the
 // other three (0x2469800 with its third argument 1): a course far away, raced for 3 laps. 1.8.0 and 1.9.0 then roll 0..3
 // and copy that option's 12 bytes over it (1.9.0 0x2467ecc..0x2467f20, 1.8.0 0x2436b6c..0x2436bc0; 1.0.0 has no such
 // step, read in the three builds 2026-12-23): 3 times in 4 Random is one of the three shown, mostly the road to it, an
-// intermission. Every option is written the same way (type 0, the course at +4 and +8), so a copy is the one thing that
-// tells: Random's 12 bytes equal another option's. The copy is a direct call, out of the plugin API's reach; so the
+// intermission. Every option is written the same way (type 0, the race at +4 and +8), so a copy is the one thing that
+// tells without a table: Random's 12 bytes equal another option's. The copy is a direct call, out of the plugin API's reach; so the
 // host, when its SendVoteElection draw (and send) has a copied Random, draws and sends again (the message is the same as
 // for an empty option; SendVoteElection is several steps before the vote opens, and the game keeps the last message),
-// up to COURSEVOTE_RANDOM_TRIES times: about 9 votes in 10 get a Random of the game's own. Not in a new host's draw
-// inside the vote (below): the guests there take the first full set. Only the host needs this version; the others take
-// the options it sends. Not proven live yet: that the guests keep the last of several full sets, and that a far Random
-// gives 3 laps on 1.9.0.
+// up to COURSEVOTE_RANDOM_TRIES times. Not in a new host's draw inside the vote (below): the guests there take the
+// first full set. Only the host needs this version; the others take the options it sends. Not proven live yet: that
+// the guests keep the last of several full sets.
+// Why a Random of the game's own is always 3 laps (1.9.0, read 2026-12-28): an option's +4 is the race itself. Options
+// 0..2 come from the current area's routes (0x2469390 -> 0x1dd9ad0: its CourseEx, the InterStage roads to its
+// neighbours), so they are intermissions. Random takes a far area from the distance-scored list (0x2469800) and one of
+// that area's courses (0x1dd9af0, kept only when 0xca6fd0 says it is a course race), so it is 3 laps until the copy
+// step puts a road over it. The arguments' bit 0 (0x24673c4, 0x2467ec8) would skip the copy, but every caller passes 0.
+// 2.0.21 drew again up to 8 times and left 1 vote in 10 with the copy; players saw RANDOM give an intermission
+// (2026-12-28, two videos). 2.1.2 draws up to 24 times. The game seeds the draw's exclusions from the clock
+// (0xcf4af0), so a draw cannot be found first and repeated, and its send (0x1d25c50) takes 3 arguments on the stack,
+// which the plugin API cannot pass; so the draw is done again, as before.
 //
 // The vote never stands still without options (the frozen track vote of 2026-12-15: "I cannot choose", "racing in the
 // void"). A guest waits in AIGlobalSeqVoteCourse's update until it has all four options (0x246a0b0), without end. The
@@ -65,11 +75,14 @@ enum {
     COURSEVOTE_GRACE_MS = 3000,    // a host without options waits this long for its own draw or a late message
     COURSEVOTE_DREW_MS = 60000,    // a draw this recent is this vote's
     COURSEVOTE_KEEP_RACED = 8,     // the newest races a repeated draw leaves out (at least 9 courses must be left)
-    COURSEVOTE_RANDOM_TRIES = 8,   // draws again for a copied Random: (3/4)^8, 1 vote in 10, keeps the copy
+    COURSEVOTE_RANDOM_TRIES = 24,  // draws again for a copied Random: (3/4)^24, 1 vote in 1000, keeps the copy (4 on average)
 };
 
 // Hook both nodes (1: at least the draw). Call once the game's code is loaded, while hooks can still go in.
 int coursevote_install(const struct game_addrs *a);
+// Mixed Classic VS is on (hacks.h): every draw of the host leaves out only the newest COURSEVOTE_KEEP_RACED races, as
+// in 2.0.19, since 2 races in 3 are on the 30 courses themselves. Call before going online.
+void coursevote_set_mixed(int on);
 // This game's list of raced courses (g + cv_raced): its newest entry (the course of the race now or last raced, the one
 // every player of that race loaded) and `pushes`, its head and count, which change with every course the game adds,
 // also the same course again. 1 when read; 0 before coursevote_install succeeded, while a draw has the list cut, when

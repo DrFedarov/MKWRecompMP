@@ -74,10 +74,12 @@ void hacks_offline(void);
 // forced on from 2.0.8 to 2.0.14 (the user's rule, 2026-12-14) and off from 2.0.15 to 2.0.18 (2026-12-16): with only
 // courses the game's rule against recent courses left too few of its 30, and lobbies repeated the same ones; with only
 // roads nearly every race was an intermission.
-// From 2.0.21 (the user's decision, 2026-12-23) both are off online again: the game's own intermissions, and the vote's
-// Random a course of its own for 3 laps (coursevote.h). The mixed rule below stays for a test (MKWMP_MIXED_CLASSIC=1,
-// npln.c), where every player of the lobby must set it.
-// From 2.0.19 to 2.0.20 (the user's decision, 2026-12-19): Classic Grand Prix stays off online; Classic VS makes about 2
+// From 2.0.21 to 2.1.1 (the user's decision, 2026-12-23) both were off online: the game's own intermissions, and the
+// vote's Random a course of its own for 3 laps (coursevote.h). From 2.1.2 (the user's decision, 2026-12-28) the mixed
+// rule below is on again, with Random still drawn again (coursevote.h); MKWMP_NO_MIXED_CLASSIC=1 (npln.c) turns it off
+// for a test, where every player of the lobby must set it.
+// From 2.0.19 to 2.0.20 and from 2.1.2 (the user's decisions, 2026-12-19 and 2026-12-28): Classic Grand Prix stays off
+// online; Classic VS makes about 2
 // races in 3 a course and 1 an intermission. The rule needs only what every player of a race has: when the game adds a race's
 // course c to its list of raced courses (hacks_set_raced: the list's head or count moved, so the same course twice
 // counts too), the next race is an intermission when hacks_road_after(c) (mix32(c) % 3 == 0), else a course, and
@@ -96,8 +98,8 @@ void hacks_offline(void);
 // Settings > Hacks with MkwPluginApi.settings_set: at once for a new decision, again every 5 ticks while the value does
 // not follow, with a warning in the log after 3 tries (a set that never lands, an environment that pins the value).
 // Leaving online turns Classic VS off again if this mod asked for it on, also while that set is still queued, and nothing
-// is set after it. Without a reader (no addresses for the game build, or without MKWMP_MIXED_CLASSIC=1 from 2.0.21)
-// both stay off online, as in 2.0.18.
+// is set after it. Without a reader (no addresses for the game build, or MKWMP_NO_MIXED_CLASSIC=1) both stay off
+// online, as in 2.0.18.
 enum { HACKS_TAB = 6 };   // settings_tabs' order: the Hacks tab
 #define HACKS_CLASSIC_GP MKWMP_CFG("CLASSIC_GP")
 #define HACKS_CLASSIC_VS MKWMP_CFG("CLASSIC_VS")

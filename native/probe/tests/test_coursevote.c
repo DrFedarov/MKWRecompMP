@@ -431,7 +431,7 @@ static void test_random(void) {
     // a copy every time: it stops after COURSEVOTE_RANDOM_TRIES more
     new_vote(1), g_copies = 100, g_copy_from = 0, draw(g_vt);
     assert(g_sent == 1 + COURSEVOTE_RANDOM_TRIES && option(3) == option(0));
-    assert(logged("drawn again 8 time(s), Random still a copy: 00000019"));
+    assert(COURSEVOTE_RANDOM_TRIES == 24 && logged("drawn again 24 time(s), Random still a copy: 00000019"));
     // a guest: nothing drawn, nothing sent
     new_vote(0), g_copies = 5, draw(g_vt);
     assert(!g_sent && g_copies == 5);
@@ -442,6 +442,30 @@ static void test_random(void) {
     g_is_host = 1, vote_frame();
     assert(g_sent == 1 && g_copies == 1 && got_all() && r32(g_got[3] + 4) == 27 && g_vote[A.vc_made] == 1);
     g_copies = 0;
+}
+
+// ---- mixed Classic VS (2.1.2, as 2.0.19): every draw of the host leaves out only the newest COURSEVOTE_KEEP_RACED
+// races, the destinations as the game has them; the lists as they were after it. Off again: the game's own lists.
+static void test_mixed(void) {
+    lay_out();
+    List r = g_raced, d = g_dests;
+    coursevote_set_mixed(1);
+    new_vote(1), draw(g_vt);
+    assert(g_sent == 1 && g_saw_raced == COURSEVOTE_KEEP_RACED && g_saw_dests == 7);
+    for (int i = 0; i < 4; i++) assert(option(i) == 1 + i);   // only 17..24 left out
+    assert(!memcmp(&r, &g_raced, sizeof r) && !memcmp(&d, &g_dests, sizeof d));
+    // a copied Random is drawn again the same way
+    new_vote(1), g_copies = 2, g_copy_from = 0, draw(g_vt);
+    assert(g_sent == 3 && !g_copies && g_saw_raced == COURSEVOTE_KEEP_RACED && option(3) == 4);
+    // a new host that draws inside the vote too
+    new_vote(0), memset(g_opt, 0, sizeof g_opt), enter_send(), vote_frame();
+    for (int i = 0; i < 4; i++) plat_sleep_ms(COURSEVOTE_GRACE_MS / 4 + 25), vote_frame();
+    g_is_host = 1, vote_frame();
+    assert(g_sent == 1 && got_all() && g_saw_raced == COURSEVOTE_KEEP_RACED && r32(g_got[0] + 4) == 1);
+    assert(!memcmp(&r, &g_raced, sizeof r) && !memcmp(&d, &g_dests, sizeof d));
+    coursevote_set_mixed(0);
+    new_vote(1), draw(g_vt);
+    assert(g_saw_raced == 24 && option(0) == 25);
 }
 
 int main(int argc, char **argv) {
@@ -455,7 +479,8 @@ int main(int argc, char **argv) {
     test_first_draw();
     test_new_host();
     test_random();
-    printf("course vote (%s): the lists, the guards, the draw, the empty options, the new host, Random and their log "
+    test_mixed();
+    printf("course vote (%s): the lists, the guards, the draw, the empty options, the new host, Random, mixed and their log "
            "passed\n", argv[1]);
     return 0;
 }

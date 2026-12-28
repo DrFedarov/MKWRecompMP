@@ -1,3 +1,15 @@
+**MKWRecompMP 2.1.2**: more 3-lap races online, and RANDOM gives 3 laps.
+
+**Playing online**
+
+- **About 1 race in 3 is an intermission**, and the others are 3 laps on a course, as in 2.0.19.
+- **RANDOM in the course vote gives 3 laps.** Before, about 1 vote in 10 still turned RANDOM into one of the three intermissions shown. Now that's about 1 in 1000.
+
+**Updating**
+
+- **This update is required to play online.** Everyone in a lobby has to race by the same rule, so the servers ask for 2.1.2.
+
+---
 **MKWRecompMP 2.1.1**: Mario Kart World online on the PS5, and one Online tab with everything in it.
 
 **On the PS5**
