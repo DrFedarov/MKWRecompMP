@@ -1,19 +1,14 @@
-"""The build on the player's PC: the small Linux it runs in, and the package it makes from their own copy of the game.
+"""The package, made on the player's PC from their own copy of the game.
 
-The package has the game's own code in it, translated, so nobody can hand it out: each player's PC makes theirs. It is
-made in a Linux of the installer's own, "MKWRecompMP-PS5" in WSL, imported from one ready file (image/make_image.sh) with
-every tool in it. It is apart from any other Linux the player has, and taking it away is one command:
-
-    wsl --unregister MKWRecompMP-PS5
+It has the game's own code in it, translated, so nobody can hand it out: each player's PC makes theirs, in a small Linux of the
+installer's own (machine.py: WSL on Windows, a folder on Linux) with every tool in it.
 """
 from __future__ import annotations
 
-import ctypes
 import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -21,13 +16,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-from console import Cancelled, Problem, size_text
-
-DISTRO = "MKWRecompMP-PS5"
-HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))      # the .exe's own files, or this folder
-HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "MKWRecompMP-PS5"
-ROOM = 14 << 30             # the Linux with a build in it (9 GB), and what a second game version adds
-NO_WINDOW = {"creationflags": 0x08000000} if os.name == "nt" else {}
+from console import Cancelled, Problem
+from machine import HERE, HOME, NO_WINDOW, beside, clean_env, place, run, text_of
 
 # build.sh's steps in their order, what the player reads meanwhile, and each one's share of a first build's time (measured:
 # 13 minutes with 16 threads)
@@ -80,90 +70,7 @@ def game_version(path: str) -> str:
     return v.name
 
 
-def linux_path(path: str) -> str:
-    m = re.match(r"^([A-Za-z]):[\\/](.*)$", str(path))
-    if not m:
-        raise Problem("The game file is on a network drive. Copy it to a drive of this PC first.")
-    return f"/mnt/{m.group(1).lower()}/" + m.group(2).replace("\\", "/")
-
-
-# ----- WSL
-
-def text_of(data: bytes) -> str:
-    """wsl.exe's own messages are UTF-16 on some versions, whatever WSL_UTF8 says; Linux programs' are UTF-8."""
-    return data.decode("utf-16-le", "ignore") if data[1:2] == b"\0" else data.decode("utf-8", "replace")
-
-
-def wsl(*args: str, timeout: float = 120, stdin=subprocess.DEVNULL) -> tuple[int, str]:
-    try:
-        r = subprocess.run(["wsl.exe", *args], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
-                           env=dict(os.environ, WSL_UTF8="1"), **NO_WINDOW)
-    except FileNotFoundError:
-        return 127, ""
-    except subprocess.TimeoutExpired:
-        return 124, ""
-    return r.returncode, text_of(r.stdout).replace("\r", "")
-
-
-def in_linux(*cmd: str) -> list[str]:
-    return ["-d", DISTRO, "-u", "root", "--cd", "/", "-e", *cmd]
-
-
-def has_wsl() -> bool:
-    return wsl("--status", timeout=60)[0] == 0
-
-
-def has_linux() -> bool:
-    return DISTRO.lower() in (line.strip().lower() for line in wsl("-l", "-q")[1].split("\n"))
-
-
-def linux_image() -> int:
-    """The number of the image the Linux was made from, 0 when it has none."""
-    rc, out = wsl(*in_linux("cat", "/tc/IMAGE"))
-    return int(out.strip()) if rc == 0 and out.strip().isdigit() else 0
-
-
-def install_wsl() -> None:
-    """Windows' own installer for WSL, as administrator (Windows asks). Returns when it has ended."""
-    class Info(ctypes.Structure):
-        _fields_ = [("cbSize", ctypes.c_ulong), ("fMask", ctypes.c_ulong), ("hwnd", ctypes.c_void_p), ("lpVerb", ctypes.c_wchar_p),
-                    ("lpFile", ctypes.c_wchar_p), ("lpParameters", ctypes.c_wchar_p), ("lpDirectory", ctypes.c_wchar_p),
-                    ("nShow", ctypes.c_int), ("hInstApp", ctypes.c_void_p), ("lpIDList", ctypes.c_void_p),
-                    ("lpClass", ctypes.c_wchar_p), ("hkeyClass", ctypes.c_void_p), ("dwHotKey", ctypes.c_ulong),
-                    ("hIcon", ctypes.c_void_p), ("hProcess", ctypes.c_void_p)]
-    i = Info(fMask=0x40, lpVerb="runas", lpFile="wsl.exe", lpParameters="--install --no-distribution", nShow=1)
-    i.cbSize = ctypes.sizeof(i)
-    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(i)) or not i.hProcess:
-        raise Problem("Windows needs your permission to turn on WSL, the part of Windows that the package is built in. Press Try "
-                      "again and answer Yes.")
-    k = ctypes.windll.kernel32
-    k.WaitForSingleObject(ctypes.c_void_p(i.hProcess), 0xFFFFFFFF)
-    k.CloseHandle(ctypes.c_void_p(i.hProcess))
-
-
-RESTART = ("Windows has to restart to finish turning on WSL. Restart your PC and open this again: it goes on from here. If it says this "
-           "again after a restart, turn on virtualization (Intel VT-x or AMD SVM) in your PC's BIOS settings.")
-
-
-def roomy_folder(room: int = ROOM, what: str = "for the build") -> Path:
-    """Where the Linux goes: the player's own folder, or the drive with the most room when that one is short of it."""
-    free = {}
-    for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
-        root = f"{letter}:\\"
-        if ctypes.windll.kernel32.GetDriveTypeW(root) == 3:         # a fixed drive
-            try:
-                free[letter] = shutil.disk_usage(root).free
-            except OSError:
-                pass
-    own = str(HOME)[0].upper()
-    if free.get(own, 0) >= room:
-        return HOME
-    best = max(free, key=free.get, default=own)
-    if free.get(best, 0) < room:
-        raise Problem(f"This PC needs {size_text(room)} of free space {what}, and the most there is on a drive is "
-                      f"{size_text(free.get(best, 0))}. Free some and press Try again.")
-    return Path(f"{best}:\\MKWRecompMP-PS5")
-
+# ----- the build
 
 def fetch(url: str, dst: Path, size: int, sha256: str, progress, cancel: threading.Event) -> None:
     """A file from the web, going on from an earlier try, checked."""
@@ -193,9 +100,12 @@ def fetch(url: str, dst: Path, size: int, sha256: str, progress, cancel: threadi
                     raise Cancelled() from e
                 continue
         with open(part, "rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() == sha256:
-                part.replace(dst)
-                return
+            digest = hashlib.sha256()
+            while buf := f.read(1 << 20):
+                digest.update(buf)
+        if digest.hexdigest() == sha256:
+            part.replace(dst)
+            return
         part.unlink()
         last = ValueError("it arrived damaged")
     raise Problem(f"The build tools could not be downloaded ({last}). Check the internet connection and press Try again.")
@@ -204,53 +114,43 @@ def fetch(url: str, dst: Path, size: int, sha256: str, progress, cancel: threadi
 class Builder:
     """Each step does nothing when what it makes is there. progress(done, total) and say(text) go to the window."""
 
-    def __init__(self, log=lambda line: None):
+    def __init__(self, log=lambda line: None, linux=None):
         self.log = log
+        self.linux = linux or place()
         self.proc: subprocess.Popen | None = None
 
     def prepare(self, progress, say, cancel: threading.Event) -> None:
-        """WSL, the Linux with the tools, and this version's source in it."""
-        if not has_wsl():
-            say("Windows asks for your permission to turn on WSL, which the package is built in.")
-            install_wsl()
-            say("")
-            if not has_wsl():
-                raise Problem(RESTART)
+        """The Linux with the tools, and this version's source in it."""
+        self.linux.ready(say, self.log)
         t = tools()
-        have = has_linux()
-        if have and linux_image() != t["image"]:
+        have = self.linux.image()
+        if have and have != t["image"]:
             say("Taking away the build tools of the version before.")
-            wsl("--unregister", DISTRO, timeout=600)            # the installer's own Linux: only builds in it
-            have = False
+            self.linux.remove()             # the installer's own: only builds in it
+            have = 0
         if not have:
             name = f"mkwrecompmp-ps5-tools-{t['image']}.tar.gz"
-            beside = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent / name
-            file = beside if beside.is_file() else HOME / name
+            file = beside() / name if (beside() / name).is_file() else HOME / name
             if not file.is_file():
                 say("Downloading the build tools, once.")
                 fetch(t["url"], file, t["size"], t["sha256"], progress, cancel)
             say("Unpacking the build tools, once.")
             progress(None, None)
-            to = roomy_folder() / "linux"
-            to.mkdir(parents=True, exist_ok=True)
-            rc, out = wsl("--import", DISTRO, str(to), str(file), "--version", "2", timeout=1800)
-            self.log(out.strip())
-            if rc or not has_linux() or linux_image() != t["image"]:
-                if re.search(r"HCS|0x8037|virtuali|restart|reboot", out, re.IGNORECASE):
-                    raise Problem(RESTART)
-                raise Problem(f"The build tools could not be unpacked: {out.strip()[-300:] or 'WSL did not say why'}")
-            if file != beside:
+            self.linux.unpack(file, self.log)
+            if self.linux.image() != t["image"]:
+                raise Problem("The build tools are not the ones this version needs. Please report it with the log.")
+            if file.parent == HOME:
                 file.unlink()
         self.put_source(say)
 
     def put_source(self, say) -> None:
         source, mark = HERE / "source.tar.gz", (HERE / "source.id").read_text().strip()
-        if wsl(*in_linux("cat", "/src/.id"))[1].strip() == mark:
+        if run(self.linux.command("cat", "/src/.id"))[1].strip() == mark:
             return
         say("Unpacking MKWRecompMP.")
         with open(source, "rb") as f:
-            rc, out = wsl(*in_linux("sh", "-c", "rm -rf /src && mkdir -p /src && tar -xzf - -C /src && echo \"$1\" > /src/.id", "sh", mark),
-                          stdin=f, timeout=600)
+            rc, out = run(self.linux.command("sh", "-c", "rm -rf /src && mkdir -p /src && tar -xzf - -C /src && echo \"$1\" > /src/.id",
+                                             "sh", mark), stdin=f, timeout=600)
         if rc:
             raise Problem(f"MKWRecompMP could not be unpacked: {out.strip()[-300:]}")
 
@@ -262,7 +162,7 @@ class Builder:
 
     def package(self) -> tuple[Path, dict] | None:
         """The package that was built, and its record."""
-        out = Path(rf"\\wsl$\{DISTRO}\work\out")
+        out = self.linux.out
         try:
             record = json.loads((out / "package.json").read_text(encoding="utf-8"))
             pkg = out / "PPSA99180.ffpkg"
@@ -274,16 +174,16 @@ class Builder:
         stamp = self.stamp(nup)
         if (p := self.package()) and p[1].get("stamp") == stamp:
             return p
-        where = linux_path(nup)
-        if wsl(*in_linux("test", "-f", where))[0]:
+        where = self.linux.game_path(nup)
+        if run(self.linux.command("test", "-f", where, game=nup))[0]:
             raise Problem("The build can't reach the game file where it is. Copy it to a drive inside this PC (not a network drive "
                           "or one that was just plugged in) and choose it again.")
         total = sum(w for _, _, w in STEPS)
         names = [n for n, _, _ in STEPS]
         failed, done, weight = "", 0, 0       # the shares of the steps before this one, and this one's
         self.proc = subprocess.Popen(
-            ["wsl.exe", *in_linux("env", "PROGRESS=1", "INFINITY_LIB=/src/ps5/lib/libinfinity.a", "bash", "/src/ps5/build/build.sh", where)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **NO_WINDOW)
+            self.linux.command("env", "PROGRESS=1", "INFINITY_LIB=/src/ps5/lib/libinfinity.a", "bash", "/src/ps5/build/build.sh", where, game=nup),
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=clean_env(), **NO_WINDOW)
         killer = threading.Thread(target=self._kill_when, args=(self.proc, cancel), daemon=True)
         killer.start()
         for raw in self.proc.stdout:
@@ -310,12 +210,11 @@ class Builder:
                 raise Problem("NVIDIA's shader tool could not be downloaded. Check the internet connection and press Try again.")
             raise Problem(f"The build stopped at {failed or 'its start'}. The log says why: please report it with the log.")
         p[1]["stamp"] = stamp
-        wsl(*in_linux("sh", "-c", "printf '%s\\n' \"$1\" > /work/out/package.json", "sh", json.dumps(p[1])))
+        run(self.linux.command("sh", "-c", "printf '%s\\n' \"$1\" > /work/out/package.json", "sh", json.dumps(p[1])))
         return p
 
-    @staticmethod
-    def _kill_when(proc: subprocess.Popen, cancel: threading.Event) -> None:
+    def _kill_when(self, proc: subprocess.Popen, cancel: threading.Event) -> None:
         while proc.poll() is None:
             if cancel.wait(0.5):
-                wsl("--terminate", DISTRO)      # ends what runs in it; what the build made so far stays
+                self.linux.stop(proc)
                 return

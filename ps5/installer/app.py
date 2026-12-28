@@ -5,11 +5,12 @@
     3. Install        builds the package on this PC, sends it and the game, has ShadowMountPlus add it
     4. Ready to play
 
-    python app.py               the window (Windows, Python 3.12+; players get it as one .exe, build_exe.ps1)
+    python app.py [GAME.nup]    the window (Python 3.10+; players get it as one .exe or .AppImage, make.py). The game file, or the
+                                folder it is in, fills in page 2: for a launcher that knows it
     python app.py --go ADDRESS GAME.nup     the same, and it presses the buttons itself (for trying a release)
     python app.py --shots DIR   a picture of each page with made-up contents, for looking at a change
 
-console.py does the PS5's part and builder.py the PC's; this file only shows them. Work runs in threads, which never touch
+console.py does the PS5's part, builder.py the PC's and machine.py what differs between Windows and Linux; this file only shows them. Work runs in threads, which never touch
 a widget: they queue what is to be shown.
 """
 from __future__ import annotations
@@ -24,21 +25,21 @@ import threading
 import time
 import tkinter as tk
 import traceback
-import webbrowser
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, font, messagebox
 
 import builder
 import console
+import machine
 from console import Cancelled, Console, Problem, Status, size_text
 
 NAME = "MKWRecompMP for PS5"
 HELP = "https://github.com/anarqz/MKWRecompMP/tree/main/ps5"
 BG, CARD, LINE, TEXT, MUTED = "#12151e", "#1b202c", "#2b3242", "#f2f5fa", "#9aa6ba"
 ACCENT, ACCENT_HI, ON_ACCENT, GOOD, WARN, BAD = "#5cb8ff", "#8accff", "#0f1a26", "#5fd38a", "#ffc061", "#ff7b7b"
-FONT = "Segoe UI"
-SETTINGS = builder.HOME / "settings.json"
-LOG = builder.HOME / "log.txt"
+FONT = "Segoe UI" if machine.WINDOWS else "Noto Sans"      # the AppImage brings Noto (make.py)
+SETTINGS = machine.HOME / "settings.json"
+LOG = machine.HOME / "log.txt"
 
 
 def duration(seconds: float) -> str:
@@ -180,22 +181,29 @@ class App:
         self.status: Status | None = None
         self.version = ""
         self.notes: list[str] = []
+        self.awake = machine.Awake()
         try:
             self.settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.settings = {}
         root.title(NAME)
         root.configure(bg=BG)
+        if FONT not in font.families():
+            globals()["FONT"] = font.nametofont("TkDefaultFont").actual("family")
         s = self.scale = max(1.0, root.winfo_fpixels("1i") / 96)
         w, h = int(1000 * s), int(660 * s)
         root.geometry(f"{w}x{h}+{(root.winfo_screenwidth() - w) // 2}+{max(0, (root.winfo_screenheight() - h) // 2 - 20)}")
         root.minsize(int(900 * s), int(620 * s))
-        art = builder.HERE / "art" if (builder.HERE / "art").is_dir() else builder.HERE.parent.parent / "assets/launcher"
+        art = machine.HERE / "art" if (machine.HERE / "art").is_dir() else machine.HERE.parent.parent / "assets/launcher"
         self.pictures = [tk.PhotoImage(file=self.find(art, n)) for n in self.ART]
         self.logo = tk.PhotoImage(file=self.find(art, "logo.png")).subsample(4)
         try:
-            root.iconbitmap(self.find(art, "mkwmp.ico"))
-        except tk.TclError:
+            if machine.WINDOWS:
+                root.iconbitmap(self.find(art, "mkwmp.ico"))
+            else:
+                self.icon = tk.PhotoImage(file=self.find(art, "mkwmp-256.png"))
+                root.iconphoto(True, self.icon)
+        except (tk.TclError, StopIteration):
             pass
         self.side = tk.Frame(root, bg=BG, width=int(400 * s))
         self.side.pack(side="left", fill="y", padx=(24, 0))
@@ -412,8 +420,10 @@ class App:
             self.look_at(p)
 
     def pick(self):
-        p = filedialog.askopenfilename(parent=self.root, title="Your copy of Mario Kart World", filetypes=[("Game file", "*.nup")],
-                                       initialdir=os.path.dirname(self.settings.get("game", "")) or None)
+        title, folder = "Your copy of Mario Kart World", os.path.dirname(self.settings.get("game", ""))
+        p = machine.pick_file(title, folder)
+        if p is None:
+            p = filedialog.askopenfilename(parent=self.root, title=title, filetypes=[("Game file", "*.nup")], initialdir=folder or None)
         if p:
             self.look_at(os.path.normpath(p))
 
@@ -444,8 +454,8 @@ class App:
                 self.ui(show, done, total)
 
         def go():
-            home = builder.HOME / "game"
-            folder = home if home.is_dir() else builder.roomy_folder(game.size + builder.ROOM, "for your game and the build") / "game"
+            home = machine.HOME / "game"
+            folder = home if home.is_dir() else machine.roomy_folder(game.size + machine.ROOM, "for your game and the build") / "game"
             return str(self.console.fetch_game(game, folder, progress, cancel))
 
         def ok(path):
@@ -495,7 +505,7 @@ class App:
         self.b_go.pack(side="right")
         self.b_back = Button(self.foot, "Back", self.page_game, main=False)
         self.b_back.pack(side="right", padx=10)
-        self.b_log = Button(self.foot, "Log", lambda: LOG.exists() and os.startfile(LOG), main=False)
+        self.b_log = Button(self.foot, "Log", lambda: LOG.exists() and machine.open_it(str(LOG)), main=False)
         self.b_log.pack(side="left")
         self.b_go.focus_set()
 
@@ -512,8 +522,8 @@ class App:
             r.says = ""
         LOG.unlink(missing_ok=True)
         path = self.settings["game"]
-        self.log(f"{NAME}: {(builder.HERE / 'source.id').read_text().strip() if (builder.HERE / 'source.id').is_file() else 'dev'}, game {self.version}")
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)      # no sleep while it works
+        self.log(f"{NAME}: {(machine.HERE / 'source.id').read_text().strip() if (machine.HERE / 'source.id').is_file() else 'dev'}, game {self.version}")
+        self.awake.start()
         self.work(lambda: self.install_all(path), self.installed, self.stopped)
 
     def stop(self):
@@ -604,7 +614,7 @@ class App:
 
     def finish(self):
         self.busy = False
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+        self.awake.stop()
 
     def stopped(self, why):
         self.finish()
@@ -639,7 +649,7 @@ class App:
         for n in self.notes:
             self.text(self.main, n, MUTED, 10, pady=(0, 6))
         Button(self.foot, "Close", self.close).pack(side="right")
-        Button(self.foot, "Help", lambda: webbrowser.open(HELP), main=False).pack(side="right", padx=10)
+        Button(self.foot, "Help", lambda: machine.open_it(HELP), main=False).pack(side="right", padx=10)
 
 
 def shots(folder: str) -> None:
@@ -707,18 +717,38 @@ def go_through(app: App, address: str, nup: str) -> None:
     when_next(lambda: when_next(lambda: app.b_go.press(), app.page_install), app.page_game)
 
 
+def given_game(args: list[str]) -> str:
+    """The game file named when this was started, or the only one in the folder that was named; "" for none."""
+    for a in args:
+        if os.path.isfile(a) and a.lower().endswith(".nup"):
+            return os.path.abspath(a)
+        if os.path.isdir(a):
+            found = [f for f in os.listdir(a) if f.lower().endswith(".nup")]
+            if len(found) == 1:
+                return os.path.abspath(os.path.join(a, found[0]))
+    return ""
+
+
 def main() -> None:
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)      # sharp text on a scaled screen
-    except (AttributeError, OSError):
-        pass
+    machine.certificates()
+    if machine.WINDOWS:
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)      # sharp text on a scaled screen
+        except (AttributeError, OSError):
+            pass
     if "--shots" in sys.argv:
         shots(sys.argv[sys.argv.index("--shots") + 1])
         return
-    root = tk.Tk()
+    root = tk.Tk(className="MKWRecompMP-PS5")
+    if not machine.only_one():
+        root.withdraw()
+        messagebox.showinfo(NAME, "This is open already, in another window.")
+        return
     app = App(root)
     if "--go" in sys.argv:
         go_through(app, *sys.argv[sys.argv.index("--go") + 1:][:2])
+    elif game := given_game(sys.argv[1:]):
+        app.settings["game"] = game
     root.mainloop()
 
 

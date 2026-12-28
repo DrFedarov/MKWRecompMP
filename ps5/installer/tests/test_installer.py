@@ -10,8 +10,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
+import app  # noqa: E402
 import builder  # noqa: E402
 import console  # noqa: E402
+import machine  # noqa: E402
 from console import Cancelled, Console, Problem, ShadowMount  # noqa: E402
 from fake_ps5 import FakePs5  # noqa: E402
 
@@ -199,9 +201,52 @@ class Game(unittest.TestCase):
             builder.game_version(self.nup(b"", magic=b"PK\3\4"))
 
     def test_paths(self):
-        self.assertEqual(builder.linux_path(r"D:\My Games\a [x].nup"), "/mnt/d/My Games/a [x].nup")
+        self.assertEqual(machine.Wsl.game_path(r"D:\My Games\a [x].nup"), "/mnt/d/My Games/a [x].nup")
         with self.assertRaises(Problem):
-            builder.linux_path(r"\\nas\games\a.nup")
+            machine.Wsl.game_path(r"\\nas\games\a.nup")
+
+    def test_a_game_named_at_the_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(app.given_game([d]), "")
+            one = Path(d) / "Mario Kart World.NUP"
+            one.touch()
+            self.assertEqual(app.given_game(["--x", d]), str(one))
+            self.assertEqual(app.given_game([str(one)]), str(one))
+            (Path(d) / "other.nup").touch()
+            self.assertEqual(app.given_game([d]), "")       # which one? the player chooses
+
+    @unittest.skipIf(machine.WINDOWS, "a Linux PC's")
+    def test_the_folder_linux(self):
+        """Its commands run as root in the folder, see the game file and end when told to, with namespaces and with proot."""
+        import shutil
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d) / "my game [x].nup"
+            game.write_bytes(b"NUP")
+            for proot in (False, True):
+                if proot and not (shutil.which("proot") or (machine.HERE / "proot").is_file()):
+                    continue
+                box = machine.Folder(Path(d) / str(proot), proot)
+                for n in ("dev", "proc", "etc", "root", "usr/bin", "usr/lib", "work/out", "tc"):
+                    (box.root / n).mkdir(parents=True)
+                (box.root / "tc/IMAGE").write_text("7\n")
+                busybox = shutil.which("busybox")
+                if not busybox:
+                    self.skipTest("no busybox to put in it")
+                for n in ("env", "sh", "cat", "id", "sleep"):
+                    shutil.copy(busybox, box.root / "usr/bin" / n)
+                (box.root / "bin").symlink_to("usr/bin")
+                self.assertEqual(box.image(), 7)
+                rc, out = machine.run(box.command("sh", "-c", "id -u; cat \"$1\"; echo x > /work/out/x", "sh", box.game_path(str(game)), game=str(game)))
+                self.assertEqual((rc, out), (0, "0\nNUP"), proot)
+                self.assertEqual((box.out / "x").read_text(), "x\n")
+                p = subprocess.Popen(box.command("sleep", "60"), stdin=subprocess.DEVNULL)
+                time.sleep(1)
+                box.stop(p)
+                self.assertIsNotNone(p.poll())
+                box.remove()
+                self.assertEqual(box.image(), 0)
 
     def test_the_steps_are_build_shs(self):
         sh = (HERE.parent.parent / "build/build.sh").read_text(encoding="utf-8")

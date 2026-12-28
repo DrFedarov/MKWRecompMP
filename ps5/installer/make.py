@@ -1,11 +1,13 @@
-"""Makes the installer players get: ps5/installer/dist/MKWRecompMP-PS5-Setup.exe, one file.
+"""Makes the installers players get, in ps5/installer/dist: MKWRecompMP-PS5-Setup.exe and MKWRecompMP-PS5-Setup.AppImage.
 
-    python ps5/installer/make.py            (Windows, with the build machine of ps5/build/toolchain.sh in WSL)
+    python ps5/installer/make.py            both (Windows, with the build machine of ps5/build/toolchain.sh in WSL and podman there)
+    python ps5/installer/make.py --windows  the .exe alone; --linux: the .AppImage alone
     python ps5/installer/make.py --source   only source.tar.gz and source.id, to run app.py from this folder
 
-It carries the source of the last commit (only what a build reads), so commit first, and Infinity's library for the PS5, which
-ps5/build/build.sh left in /work, so that no player needs Rust. It has nothing of the game: the check at the end says so.
-tools.json names the ready Linux it downloads (image/make_image.sh). Needs `pip install pyinstaller backports.zstd`.
+They carry the source of the last commit (only what a build reads), so commit first, and Infinity's library for the PS5, which
+ps5/build/build.sh left in /work, so that no player needs Rust. They have nothing of the game: the check at the end says so.
+tools.json names the ready Linux they download (image/make_image.sh). The .exe needs `pip install pyinstaller backports.zstd`;
+image/make_appimage.sh brings its own.
 """
 import hashlib
 import json
@@ -92,6 +94,16 @@ def main() -> None:
     source()
     if "--source" in sys.argv:
         return
+    if "--linux" not in sys.argv:
+        windows()
+    if "--windows" not in sys.argv:
+        path = subprocess.run(["wsl.exe", "-u", "root", "-e", "wslpath", "-a", HERE.as_posix()], check=True, stdout=subprocess.PIPE).stdout.decode().strip()
+        subprocess.run(["wsl.exe", "-u", "root", "-e", "bash", f"{path}/image/make_appimage.sh"], check=True)
+    for f in sorted((HERE / "dist").glob("MKWRecompMP-PS5-Setup.*")):
+        print(f"{f}: {f.stat().st_size / 1e6:.1f} MB, sha256 {hashlib.sha256(f.read_bytes()).hexdigest()}")
+
+
+def windows() -> None:
     t = json.loads((HERE / "tools.json").read_text(encoding="utf-8"))
     print(f"tools: image {t['image']}, {t['url']}")
     launcher, port, work = ROOT / "assets/launcher", ROOT / "ps5/port", HERE / "build"
@@ -103,8 +115,6 @@ def main() -> None:
                     "--name", "MKWRecompMP-PS5-Setup", "--icon", str(launcher / "mkwmp.ico"), "--exclude-module", "PIL", "--exclude-module", "numpy",
                     *(x for f, to in data for x in ("--add-data", f"{f};{to}")),
                     "--distpath", str(HERE / "dist"), "--workpath", str(work), "--specpath", str(work), str(HERE / "app.py")], check=True)
-    exe = HERE / "dist/MKWRecompMP-PS5-Setup.exe"
-    print(f"{exe}: {exe.stat().st_size / 1e6:.1f} MB, sha256 {hashlib.sha256(exe.read_bytes()).hexdigest()}")
 
 
 if __name__ == "__main__":
