@@ -153,6 +153,13 @@ int ui_nav(MkwUiNavItem item) {
     return ok;
 }
 
+int ui_nav_both(MkwUiNavItem item) {
+    item.page = "options";
+    const int ok = ui_nav(item);
+    item.page = "online";
+    return ui_nav(item) && ok;
+}
+
 int ui_tab(MkwUiTab tab) {
     tab.size = sizeof tab;
     plat_lock(&g_lock);

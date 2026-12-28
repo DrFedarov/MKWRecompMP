@@ -6,13 +6,16 @@
 #include "strings.h"
 
 #include "../mkw_ui.h"
+#include "plat.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const MkwUiApi *volatile g_api;   // the table with text(), NULL: English
 static char g_language[24] = "en";
 static volatile unsigned g_generation = 1;
+static volatile int g_in_game;   // the UI is the game's overlay
 
 const char *mkwmp_str_key(const char *text) { return mkwmp_str_keyed(text) ? text + 1 : NULL; }
 
@@ -23,6 +26,11 @@ const char *mkwmp_str_en(const char *text) {
 }
 
 void mkwmp_str_set_api(const MkwUiApi *ui) {
+    const int in_game = ui && ui->host == MKW_UI_HOST_GAME;
+    if (in_game != g_in_game) {
+        g_in_game = in_game;
+        g_generation++;
+    }
     if (ui && !(MKW_UI_HAS(ui, MkwUiApi, text) && ui->text)) ui = NULL;   // a runtime from before the catalogs
     if (ui != g_api) {
         g_api = ui;
@@ -84,14 +92,53 @@ static int fits(const char *text, const char *en) {
     }
 }
 
-const char *mkwmp_str(const char *text) {
-    if (!text) return "";
-    if (!mkwmp_str_keyed(text)) return text;
+static const char *look_up(const char *text) {
     const char *key = text + 1, *en = key + strlen(key) + 1;
     const MkwUiApi *ui = g_api;
     if (!ui) return en;
     const char *t = ui->text(ui->ctx, key, NULL);
     return t && t[0] && t[0] != '\001' && fits(t, en) ? t : en;   // \001: K()'s mark, never a text
+}
+
+// Japanese and Chinese have no space before the way: a bracket, a full stop or a colon, each of three bytes.
+static int is_wide_stop(const char *s) { return !memcmp(s, "\xef\xbc\x88", 3) || !memcmp(s, "\xe3\x80\x82", 3) || !memcmp(s, "\xef\xbc\x9a", 3); }
+
+// "(Mods > MKWRecompMP > Options > Account)" as "(Online > Account)": from the word before the mod's name to the one after
+// it. The text itself where it names no such way. What is made is kept (a text of the mod, a few dozen in all).
+static const char *in_game(const char *text) {
+    static const char kMod[] = " > MKWRecompMP > ";
+    static struct Made { struct Made *next; char *from, *to; } *made;
+    static PlatLock lock = PLAT_LOCK_INIT;
+    const char *mod = strstr(text, kMod);
+    const char *rest = mod ? strstr(mod + sizeof kMod - 1, " > ") : NULL;
+    if (!rest) return text;
+    const char *from = mod, *out = text;
+    while (from > text && from[-1] != ' ' && from[-1] != '(' && !(from - text >= 3 && is_wide_stop(from - 3))) from--;
+    plat_lock(&lock);
+    struct Made *m = made;
+    while (m && strcmp(m->from, text)) m = m->next;
+    if (!m && (m = calloc(1, sizeof *m))) {
+        const char *online = look_up(K("pages.online", "Online"));
+        const size_t cap = strlen(text) + strlen(online) + 1;
+        m->from = malloc(cap), m->to = malloc(cap);
+        if (m->from && m->to) {
+            snprintf(m->from, cap, "%s", text);
+            snprintf(m->to, cap, "%.*s%s%s", (int)(from - text), text, online, rest);
+            m->next = made, made = m;
+        } else {
+            free(m->from), free(m->to), free(m);
+            m = NULL;
+        }
+    }
+    if (m) out = m->to;
+    plat_unlock(&lock);
+    return out;
+}
+
+const char *mkwmp_str(const char *text) {
+    if (!text) return "";
+    if (!mkwmp_str_keyed(text)) return text;
+    return g_in_game ? in_game(look_up(text)) : look_up(text);
 }
 
 const char *mkwmp_str_tr(const char *key, const char *en) {

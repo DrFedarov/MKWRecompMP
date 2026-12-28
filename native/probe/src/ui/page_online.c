@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
-// The page "online" (the overlay's tab): see page_online.h. A build copies the core's snapshot, the other network's
-// view and this file's own seat state, and formats text. Nothing is asked of a server here.
+// The seat, the hacks and the player's Online Play: see page_online.h. A build copies this file's own seat state and
+// formats text. Nothing is asked of a server here.
 #include "page_online.h"
 
 #include "ui.h"
@@ -20,24 +20,13 @@
 
 // English, one table for the page (the menu language comes from strings.h).
 static const struct {
-    const char *status, *reading, *no_server, *no_server_text,
-        *no_account, *no_consent, *gamertag, *seat_none, *seat_none_start, *seat_none_game, *seat_idle, *seated, *seated_text,
+    const char *seat_none, *seat_none_game, *seat_idle, *seated, *seated_text,
         *seated_room, *queued, *queued_text, *refused, *unavailable, *unavailable_text, *hacks, *toast_queue, *toast_queue_text,
-        *toast_seated, *toast_seated_text, *toast_offline, *in_game;
+        *toast_seated, *toast_seated_text, *toast_offline;
     const char *refusal[6];   // DISCORD_REQUIRED: mkwmp_discord_link_text (page_community.c)
     const char *signed_out, *infinity_no;
-    const char *coming;
-    const char *lobby, *lobby_text, *voice, *voice_text;
 } kOnlineEn = {
-    .status = K("online.status", "Status"),
-    .reading = K("online.reading", "Reading..."),
-    .no_server = K("online.no_server", "No server chosen"),
-    .no_server_text = K("online.no_server_text", "You play offline. Choose a server in Mods > MKWRecompMP > Options > Account."),
-    .no_account = K("online.no_account", "No gamertag yet. Register one in Mods > MKWRecompMP > Options > Account."),
-    .no_consent = K("online.no_consent", "Accept the server's privacy policy to play online (Mods > MKWRecompMP > Options > Account)."),
-    .gamertag = K("online.gamertag", "Gamertag: %s"),
     .seat_none = K("online.seat_none", "No seat yet"),
-    .seat_none_start = K("online.seat_none_start", "A seat is taken when you choose Online Play in the game."),
     .seat_none_game = K("online.seat_none_game", "A seat is taken when you choose Online Play."),
     .seat_idle = K("online.seat_idle", "Your seat was given back when you left Online Play."),
     .seated = K("online.seated", "You have a seat"),
@@ -54,7 +43,6 @@ static const struct {
     .toast_seated = K("online.toast_seated", "Connected"),
     .toast_seated_text = K("online.toast_seated_text", "You have a seat on the server."),
     .toast_offline = K("online.toast_offline", "Server not reachable"),
-    .in_game = K("online.in_game", "The network and the server are chosen in the start screen. The game cannot change them while it runs."),
     .refusal = {K("online.refusal.0", "Wrong PIN for this gamertag. Check it in Mods > MKWRecompMP > Options > Account."),
                 K("online.refusal.1", "This gamertag is not registered on this server. Register it in Mods > MKWRecompMP > Options > Account."),
                 K("online.refusal.2", "This gamertag is already online from somewhere else."),
@@ -63,11 +51,6 @@ static const struct {
                 K("online.refusal.5", "This server does not let this gamertag or this connection in (banned).")},
     .signed_out = K("online.signed_out", "Sign in to play online (Mods > MKWRecompMP > Options > Account)."),
     .infinity_no = K("online.infinity_no", "Infinity doesn't let you play on this server."),
-    .coming = K("online.coming", "Not here yet: it comes with a later version of the mod."),
-    .lobby = K("online.lobby", "Current Lobby"),
-    .lobby_text = K("online.lobby_text", "The players in your room, while you are in one."),
-    .voice = K("online.voice", "Voice"),
-    .voice_text = K("online.voice_text", "Voice chat in a friend room: who talks, and the players you muted."),
 };
 MKWMP_STR_TABLE(kOnline, kOnlineEn)
 #define kOnline (*kOnline_get_())
@@ -148,10 +131,9 @@ void mkwmp_online_hacks(const char *text) {
 }
 
 // The seat's line: title, text and tone.
-static int seat_line(const SeatdSeat *seat, uint64_t at, int game, char *title, size_t tcap, char *text, size_t xcap) {
+static int seat_line(const SeatdSeat *seat, uint64_t at, char *title, size_t tcap, char *text, size_t xcap) {
     int state = seat->state;
     int stale = (state == SEATD_SEAT_SEATED || state == SEATD_SEAT_QUEUED) && plat_ms() - at > SEAT_STALE_MS;
-    if (!game) state = SEATD_SEAT_NONE;
     switch (stale ? -1 : state) {
     case SEATD_SEAT_SEATED:
         snprintf(title, tcap, "%s", kOnline.seated);
@@ -172,89 +154,24 @@ static int seat_line(const SeatdSeat *seat, uint64_t at, int game, char *title, 
         return MKW_UI_TONE_WARN;
     default:
         snprintf(title, tcap, "%s", kOnline.seat_none);
-        snprintf(text, xcap, "%s", stale ? kOnline.seat_idle : game ? kOnline.seat_none_game : kOnline.seat_none_start);
+        snprintf(text, xcap, "%s", stale ? kOnline.seat_idle : kOnline.seat_none_game);
         return MKW_UI_TONE_NORMAL;
     }
 }
 
-static void seat_card(const MkwUiBuilder *b, const SeatdSeat *seat, uint64_t at) {
-    MkwUiIcon icon = ui_icon("signal");
-    char title[120], text[300];
-    int tone = seat_line(seat, at, b->host == MKW_UI_HOST_GAME, title, sizeof title, text, sizeof text);
-    b->card(b, "on.seat", title, text, &icon, (uint32_t)tone);
-}
-
-int mkwmp_online_lines(int game, char *hacks, size_t hcap, char *title, size_t tcap, char *text, size_t xcap) {
+void mkwmp_online_cards(const MkwUiBuilder *b) {
     SeatdSeat seat;
     uint64_t at;
-    plat_lock_shared(&g_lock);
-    seat = S.seat, at = S.at;
-    snprintf(hacks, hcap, "%s", S.hacks);
-    plat_unlock_shared(&g_lock);
-    return seat_line(&seat, at, game, title, tcap, text, xcap);
-}
-
-static void build_status(const MkwUiBuilder *b, void *user) {
-    (void)user;
-    if (!ui_builder_ok(b)) return;
-    SeatdSeat seat;
-    uint64_t at;
-    char hacks[400], line[400];
+    char hacks[sizeof S.hacks], title[120], text[300];
     plat_lock_shared(&g_lock);
     seat = S.seat, at = S.at;
     memcpy(hacks, S.hacks, sizeof hacks);
     plat_unlock_shared(&g_lock);
-    OnlineSnapshot s;
-    online_core_snapshot(&s);
-
-    b->section(b, kOnline.status);
-    if (!s.account_read) {
-        b->busy(b, kOnline.reading);
-        return;
-    }
-    MkwUiIcon globe = ui_icon("globe"), shield = ui_icon("shield");
-    if (!s.server[0]) {
-        const char *why = net_no_server();
-        b->card(b, "on.network", kOnline.no_server, why ? why : net_missing() ? kOnline.no_server_text : TR("inf.looking", "Looking for servers..."), &globe,
-                MKW_UI_TONE_WARN);
-    } else {
-        char host[200], stands[640];
-        mkwmp_server_host(s.server, host, sizeof host);
-        int account = s.name[0] && s.has_pin;
-        if (!account) snprintf(line, sizeof line, "%s", s.infinity ? kOnline.signed_out : kOnline.no_account);
-        else if (!s.consent) snprintf(line, sizeof line, "%s", kOnline.no_consent);
-        else snprintf(line, sizeof line, kOnline.gamertag, s.name);
-        b->card(b, "on.network", host, line, &globe, account && s.consent ? MKW_UI_TONE_NORMAL : MKW_UI_TONE_WARN);
-        if (account && s.consent) seat_card(b, &seat, at);
-        if (net_stand_in(stands, sizeof stands)) b->text(b, MKW_UI_TONE_WARN, stands);
-    }
+    const MkwUiIcon shield = ui_icon("shield"), signal = ui_icon("signal");
     if (hacks[0]) b->card(b, "on.hacks", kOnline.hacks, hacks, &shield, MKW_UI_TONE_ERROR);
-    if (b->host == MKW_UI_HOST_GAME) b->text(b, MKW_UI_TONE_DIM, kOnline.in_game);
-}
-
-// ---- the entries that come with later packages
-typedef struct Later { const char *id, *icon; const char *const *label, *const *text; } Later;
-static const Later kLater[] = {
-    {"lobby", "friends", &kOnlineEn.lobby, &kOnlineEn.lobby_text},
-    {"voice", "mic", &kOnlineEn.voice, &kOnlineEn.voice_text},
-};
-
-static void build_later(const MkwUiBuilder *b, void *user) {
-    const Later *l = user;
-    if (!ui_builder_ok(b) || !l) return;
-    b->section(b, mkwmp_str(*l->label));
-    b->text(b, MKW_UI_TONE_NORMAL, mkwmp_str(*l->text));
-    b->text(b, MKW_UI_TONE_DIM, kOnline.coming);
-}
-
-int mkwmp_page_online_register(int order) {
-    int ok = ui_nav((MkwUiNavItem){.page = "online", .id = "status", UI_LABEL(kOnlineEn.status), .icon = ui_icon("signal"),
-                                   .order = order, .build = build_status});
-    order += 10;   // Friends (ui/page_friends.c)
-    for (size_t i = 0; i < sizeof kLater / sizeof kLater[0]; i++)
-        ok &= ui_nav((MkwUiNavItem){.page = "online", .id = kLater[i].id, UI_LABEL(*kLater[i].label), .icon = ui_icon(kLater[i].icon),
-                                    .order = order += 10, .build = build_later, .user = (void *)(uintptr_t)&kLater[i]});
-    return ok;
+    if (b->host != MKW_UI_HOST_GAME || !mkwmp_account_ready()) return;
+    const int tone = seat_line(&seat, at, title, sizeof title, text, sizeof text);
+    b->card(b, "on.seat", title, text, &signal, (uint32_t)tone);
 }
 
 // ---- the player's Online Play in the game
@@ -276,7 +193,5 @@ void mkwmp_online_play_clicked(int online, const char *name) {
     if (mkwmp_account_ready()) return;   // set up, but the server or the session did not answer: their notices say why
     ui_toast(MKW_UI_TONE_WARN, "setup-needed", TR("online.setup_first", "Set up online play first"),
              TR("online.setup_first_text", "Choose your server and your account here, then pick Online Play again."));
-    // the overlay opens on the tab Online (ui/pages.c registers it with the page "online"), Options > Account over it
-    ui_open("online");
-    ui_open("options");
+    ui_open("online");   // the overlay opens on the tab Online (ui/pages.c), whose first entry is Account
 }

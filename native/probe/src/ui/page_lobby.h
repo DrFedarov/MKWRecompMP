@@ -28,7 +28,7 @@
 // Registers the entry "lobby" of the page "online" (in the placeholder's place: the same id) and the pages "player"
 // and "report", and queues the start's removal of the old race history on the core's worker. 1 when the runtime took
 // them all.
-int mkwmp_page_lobby_register(int lobby_order);
+int mkwmp_page_lobby_register(void);
 
 // rosterhook.c's and achook.c's sinks in native mode (their worker threads; also what the tests call).
 void mkwmp_lobby_roster(int event, const char *key, const Roster *r);

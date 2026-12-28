@@ -368,12 +368,12 @@ void mkwmp_about_update_required(void) {
     mkwmp_community_show_page("update-required");
 }
 
-int mkwmp_page_about_register(int order) {
+int mkwmp_page_about_register(void) {
     g_home = 0;
     ui_page((MkwUiPage){.layout = MKW_UI_LAYOUT_CONTENT, .id = "update-required", UI_TITLE(kNeedTitle), .build = build_required,
                         .present = MKW_UI_PRESENT_DRAWER, .icon = ui_icon("download")});
-    int ok = ui_nav((MkwUiNavItem){.page = "options", .id = "about", UI_LABEL(kAboutEn.title), .icon = ui_icon("info"),
-                                   .order = order, .build = build_about});
+    int ok = ui_nav_both((MkwUiNavItem){.id = "about", UI_LABEL(kAboutEn.title), .icon = ui_icon("info"),
+                                   .order = ORDER_ABOUT, .build = build_about});
     online_core_on_stop(infinity_update_close);   // the mod's UI closes
     updates_start();
     on_change(NULL);   // what the kept answer says

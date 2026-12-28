@@ -10,7 +10,7 @@
 #define MKWMP_ANTICHEAT_SETTING "anticheat_realtime"
 
 // Registers the entry options/anticheat at order. 1 done.
-int mkwmp_page_anticheat_register(int order);
+int mkwmp_page_anticheat_register(void);
 // What the switch does besides storing the setting (the game: achook.c's ac_set_enabled), on the runtime's UI thread
 // when the player flips it. NULL: nothing (the start screen, the tests). Kept for the process's life.
 void mkwmp_page_anticheat_on_change(void (*fn)(int on));

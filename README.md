@@ -230,7 +230,7 @@ python native/probe/build_builtin.py --check   # compiles and links the PS5 sour
 # and its link takes Infinity's library, from:  python3 infinity-sdk/ps5/build.py make --sdk <ps5-payload-sdk>
 ```
 
-The PS5 build defines `MKWMP_BUILTIN`. It has its own platform files (`plat_*_ps5.c`), HTTPS over mbedTLS with Mozilla's roots compiled in and name lookups through the console's resolver. Infinity's library, which a PC loads from the mod's folder, is linked into the title there (`INFINITY_LINKED`), with the same App ID: accounts, friends and the server list are the same. The player signs in once on the console, best with a phone and the QR code on the page. Voice and camera are off there.
+The PS5 build defines `MKWMP_BUILTIN`. It has its own platform files (`plat_*_ps5.c`), HTTPS over mbedTLS with Mozilla's roots compiled in and name lookups through the console's resolver. Infinity's library, which a PC loads from the mod's folder, is linked into the title there (`INFINITY_LINKED`), with the same App ID: accounts, friends and the server list are the same. The player signs in once, with a phone and the QR code on Online > Account. Voice and camera are off there.
 
 **Server**
 

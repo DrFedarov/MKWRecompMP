@@ -511,7 +511,7 @@ static void led_on(Infinity *inf, int error) {
     snprintf(shown, sizeof shown, "%.120s", to);
     LOG("server: asked to go to one that %s", error ? "can't be looked up now" : "isn't in the list: not followed");
     if (error) snprintf(text, sizeof text, TR("server.list_down", "Nothing was changed: the server to join is %s, and the server list can't be read right now. Try again later."), shown);
-    else snprintf(text, sizeof text, TR("server.unlisted", "Nothing was changed: the server to join is %s, which isn't in the server list. If you trust it, type its address in Options > Account."), shown);
+    else snprintf(text, sizeof text, TR("server.unlisted", "Nothing was changed: the server to join is %s, which isn't in the server list. If you trust it, type its address in Account."), shown);
     net_note_set(text, 1);
     ui_toast(MKW_UI_TONE_WARN, "join", "MKWRecompMP", text);   // (its own: what is said of the server in use doesn't replace it)
 }

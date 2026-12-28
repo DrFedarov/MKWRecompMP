@@ -49,6 +49,9 @@ unsigned mkwmp_str_generation(void);
 // taken when it fits the English one: the same printf specifiers in the same order (and no % at all where the English
 // text has none), else the English wording. Any other text comes back as it is; NULL as "". Any thread. The result is
 // the runtime's (valid until the UI closes) or the constant's.
+//
+// Some texts name the way to a page: "Mods > MKWRecompMP > Options > Account". That is the start screen's. In the game the
+// same entries are in the overlay's tab Online, so there the text says "Online > Account", in every language.
 const char *mkwmp_str(const char *text);
 
 // The same for a key and its English that come apart: the texts of the Infinity SDK's parts, which the catalogs hold too.

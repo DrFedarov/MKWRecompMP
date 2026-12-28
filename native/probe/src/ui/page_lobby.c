@@ -401,11 +401,11 @@ static void job_forget_races(void *arg) {
     if (n > 0) online_core_log("lobby: the old race history was deleted (%d files)", n);   // a count only
 }
 
-int mkwmp_page_lobby_register(int lobby_order) {
+int mkwmp_page_lobby_register(void) {
     memset(&P, 0, sizeof P);
     g_have = 0;
     int ok = ui_nav((MkwUiNavItem){.page = "online", .id = "lobby", UI_LABEL(kLobbyEn.title), .icon = ui_icon("friends"),
-                                   .order = lobby_order, .build = build_lobby});
+                                   .order = ORDER_LOBBY, .build = build_lobby});
     ok &= ui_page((MkwUiPage){.layout = MKW_UI_LAYOUT_CONTENT, .id = "player", UI_TITLE(kLobbyEn.player), .build = build_player});
     ok &= mkwmp_page_report_register();
     online_core_post(job_forget_races, NULL);

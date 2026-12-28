@@ -44,34 +44,40 @@ static char g_text[8192];
 
 static const char kRegistered[] =
     "page options sidebar \"MKWRecompMP\"\n"
-    "nav options/infinity \"Infinity\" icon=friends order=1 flags=4\n"
-    "nav options/account \"Account\" icon=user order=5\n"
-    "nav options/voice \"Voice & Camera\" icon=mic order=40\n"
-    "nav options/notifications \"Notifications\" icon=bell order=50\n"
-    "nav options/anticheat \"Anti-cheat\" icon=shield order=55\n"
-    "nav options/whatsnew \"What's New\" icon=star order=65\n"
-    "nav options/support \"Support\" icon=file order=67\n"
-    "nav options/about \"About\" icon=info order=70\n"
-    "page account-policy content \"Privacy policy\" drawer icon=user\n"
-    "page whatsnew-notes content \"What's New\"\n"
-    "page update-required content \"Update to play online\" drawer icon=download\n"
+    "nav options/account \"Account\" icon=user order=10\n"
+    "nav options/voice \"Voice & Camera\" icon=mic order=205\n"
+    "nav options/notifications \"Notifications\" icon=bell order=210\n"
+    "nav options/anticheat \"Anti-cheat\" icon=shield order=220\n"
+    "nav options/whatsnew \"What's New\" icon=star order=230\n"
+    "nav options/support \"Support\" icon=file order=240\n"
+    "nav options/about \"About\" icon=info order=250\n"
+    "nav options/infinity \"Infinity\" icon=friends order=260\n"
     "page online sidebar \"Online\"\n"
-    "nav online/infinity \"Infinity\" icon=friends order=1 flags=4\n"
-    "nav online/status \"Status\" icon=signal order=10\n"
-    "nav online/friends \"Friends\" icon=friends order=20\n"
-    "nav online/lobby \"Current Lobby\" icon=friends order=30\n"
-    "nav online/voice \"Voice\" icon=mic order=50\n"
-    "page community content \"MKWRecompMP on Discord\" drawer icon=friends\n"
-    "page discord-link content \"Link your Discord account\" drawer icon=friends\n"
+    "nav online/account \"Account\" icon=user order=10\n"
+    "nav online/friends \"Friends\" icon=friends order=110\n"
+    "nav online/lobby \"Current Lobby\" icon=friends order=120\n"
+    "nav online/voice \"Voice & Camera\" icon=mic order=130\n"
+    "nav online/notifications \"Notifications\" icon=bell order=210\n"
+    "nav online/anticheat \"Anti-cheat\" icon=shield order=220\n"
+    "nav online/whatsnew \"What's New\" icon=star order=230\n"
+    "nav online/support \"Support\" icon=file order=240\n"
+    "nav online/about \"About\" icon=info order=250\n"
+    "nav online/infinity \"Infinity\" icon=friends order=260\n"
+    "page account-policy content \"Privacy policy\" drawer icon=user\n"
     "page friends content \"Friends\" drawer icon=friends\n"
     "page player content \"Player\"\n"
     "page report content \"Report Abuse\"\n"
     "page camera-test content \"Camera test\"\n"
+    "page whatsnew-notes content \"What's New\"\n"
+    "page update-required content \"Update to play online\" drawer icon=download\n"
+    "page community content \"MKWRecompMP on Discord\" drawer icon=friends\n"
+    "page discord-link content \"Link your Discord account\" drawer icon=friends\n"
     "tab online \"Online\" icon=globe page=online order=0\n"
     "home online-setup card \"Set up online play\" \"Sign in to play online. Offline play works without it.\" icon=globe page=options order=-10 tone=warn\n"
     "home friends dock \"Friends\" icon=friends page=friends order=0\n"
     "home friends-y shortcut \"Friends\" icon=friends page=friends order=0 button=y\n";
-enum { N_REGISTERED = 28 };
+enum { N_REGISTERED = 33 };
+#define REMOVED "33 registration(s) removed"
 
 // Waits (at most 5 s) until the core's state says so.
 static int wait_state(int (*done)(const OnlineSnapshot *s)) {
@@ -233,27 +239,19 @@ static void test_ui(uint32_t host) {
     assert(fake_ui_has(MKW_UI_PAGE, "options") && fake_ui_has(MKW_UI_NAV_ITEM, "options/voice") &&
            fake_ui_has(MKW_UI_TAB, "online") && fake_ui_has(MKW_UI_HOME_ITEM, "friends"));
 
-    // the placeholders, each built
-    // the sidebar page's own build adds nothing; it shows Options > Infinity (hidden while the page is not on screen,
-    // so the page opens on Account), and the watcher hides it again once the page is no longer built
-    assert(fake_ui_build(MKW_UI_PAGE, "options", 1, g_text, sizeof g_text) == 0);
-    fake_ui_dump(g_text, sizeof g_text);
-    assert(strstr(g_text, "nav options/infinity \"Infinity\" icon=friends order=1\n"));
-    for (int i = 0; i < 300; i++, plat_sleep_ms(10)) {
-        fake_ui_dump(g_text, sizeof g_text);
-        if (strstr(g_text, "nav options/infinity \"Infinity\" icon=friends order=1 flags=4\n")) break;
+    // both sidebars open on Account, their first entry; everything Options has is in Online too, by the same build
+    {
+        static const char *const both[] = {"account", "voice", "notifications", "anticheat", "whatsnew", "support", "about", "infinity"};
+        static char other[sizeof g_text];
+        for (size_t i = 0; i < sizeof both / sizeof both[0]; i++) {
+            char a[40], c[40];
+            snprintf(a, sizeof a, "options/%s", both[i]), snprintf(c, sizeof c, "online/%s", both[i]);
+            assert(fake_ui_has(MKW_UI_NAV_ITEM, a) && fake_ui_has(MKW_UI_NAV_ITEM, c));
+        }
+        assert(fake_ui_build(MKW_UI_NAV_ITEM, "options/infinity", 0, g_text, sizeof g_text) ==
+               fake_ui_build(MKW_UI_NAV_ITEM, "online/infinity", 0, other, sizeof other) && !strcmp(g_text, other));
+        assert(!fake_ui_has(MKW_UI_NAV_ITEM, "online/status"));   // Account says it
     }
-    assert(strstr(g_text, "nav options/infinity \"Infinity\" icon=friends order=1 flags=4\n"));
-    // the same for the overlay's Online > Infinity (the page opens on Status)
-    assert(fake_ui_build(MKW_UI_PAGE, "online", 1, g_text, sizeof g_text) == 0);
-    fake_ui_dump(g_text, sizeof g_text);
-    assert(strstr(g_text, "nav online/infinity \"Infinity\" icon=friends order=1\n") &&
-           strstr(g_text, "nav options/infinity \"Infinity\" icon=friends order=1 flags=4\n"));
-    for (int i = 0; i < 300; i++, plat_sleep_ms(10)) {
-        fake_ui_dump(g_text, sizeof g_text);
-        if (strstr(g_text, "nav online/infinity \"Infinity\" icon=friends order=1 flags=4\n")) break;
-    }
-    assert(strstr(g_text, "nav online/infinity \"Infinity\" icon=friends order=1 flags=4\n"));
     // a card first: level with the entry, so a pad's right from Infinity reaches it before the tabs; pressed, as Join
     assert(fake_ui_build(MKW_UI_NAV_ITEM, "online/infinity", 1, g_text, sizeof g_text) >= 5);
     assert(!strncmp(g_text, "card cm.card \"Infinity\" \"Join the official server\"", 50) &&
@@ -282,7 +280,6 @@ static void test_ui(uint32_t host) {
     // tests/test_page_online.c): here only that they build
     assert(fake_ui_build(MKW_UI_NAV_ITEM, "options/notifications", 1, g_text, sizeof g_text) >= 1 &&
            !strncmp(g_text, "section \"Notifications\"\n", 24));
-    assert(fake_ui_build(MKW_UI_NAV_ITEM, "online/status", 1, g_text, sizeof g_text) >= 1 && !strncmp(g_text, "section \"Status\"\n", 17));
     // the page is a drawer here (the runtime took the Y shortcut): its header has the title, the content does not; the
     // overlay's entry keeps its section
     assert(fake_ui_build(MKW_UI_PAGE, "friends", 1, g_text, sizeof g_text) >= 1 && !strstr(g_text, "section \"Friends\""));
@@ -371,20 +368,20 @@ static void test_ui(uint32_t host) {
     assert(ui_toast(MKW_UI_TONE_INFO, NULL, "Luz is online", NULL) && fake_ui_count(MKW_UI_TOAST) == 2);
     assert(ui_home((MkwUiHomeItem){.kind = MKW_UI_HOME_DOCK, .id = "friends", .title = "Friends", .icon = ui_icon("friends"),
                                    .page = "friends", .badge = 2, .tone = MKW_UI_TONE_INFO}));
-    assert(ui_nav((MkwUiNavItem){.page = "online", .id = "extra", .label = "Extra", .order = 60}));
+    assert(ui_nav((MkwUiNavItem){.page = "online", .id = "extra", .label = "Extra", .order = 300}));
     assert(!ui_nav((MkwUiNavItem){.page = "nowhere", .id = "x", .label = "X"}) && fake_ui_refusals() == 1);
     assert(fake_ui_dump(g_text, sizeof g_text) == N_REGISTERED + 3);
     assert(strstr(g_text, "toast queue warn \"In line\" \"Place 2\"\n") && !strstr(g_text, "Place 3"));
     assert(strstr(g_text, "toast toast:1 info \"Luz is online\" \"\"\n"));
     assert(strstr(g_text, "home friends dock \"Friends\" icon=friends page=friends order=0 badge=2 tone=info\n"));
-    assert(strstr(g_text, "nav online/voice \"Voice\" icon=mic order=50\nnav online/extra \"Extra\" order=60\n"));
+    assert(strstr(g_text, "nav online/extra \"Extra\" order=300\n"));
     assert(ui_remove(MKW_UI_NAV_ITEM, "online/extra") == 1 && !fake_ui_has(MKW_UI_NAV_ITEM, "online/extra"));
     assert(ui_open("friends") && !strcmp(fake_ui_opened(), "friends") && ui_open(NULL) && !strcmp(fake_ui_opened(), ""));
 
     // on_close: the worker is gone and so is every registration, taken away by the mod itself before it returns
     int logs = fake_ui_log_count();
     assert(fake_ui_close() == 1);
-    assert(fake_ui_log_count() > logs && /* the friends service may have logged meanwhile */ strstr(fake_ui_last_log(), "28 registration(s) removed"));
+    assert(fake_ui_log_count() > logs && /* the friends service may have logged meanwhile */ strstr(fake_ui_last_log(), REMOVED));
     assert(fake_ui_count(MKW_UI_ANY) == 0 && !mkwmp_ui_running() && !online_core_running() && online_core_threads() == 0);
     assert(!ui_toast(MKW_UI_TONE_INFO, NULL, "late", NULL) && !ui_page((MkwUiPage){.layout = 2, .id = "late"}));
     assert(fake_ui_close() == 0);   // the runtime forgot the callback: nothing is called twice
@@ -429,8 +426,7 @@ static void test_old_runtime(void) {
 }
 
 // ---- the Discord invitation: never by itself since 2.0.19 (signing in needs Discord); when asked for, a popup on a
-// runtime with MkwUiApi.popup, else the drawer. And Options opens on Account with Infinity first: start_entry there, the
-// hidden entry before it.
+// runtime with MkwUiApi.popup, else the drawer.
 
 // a runtime with popups and columns: the invitation in two columns, the card on the left
 static void test_invitation_columns(void) {
@@ -479,18 +475,6 @@ static void test_invitation(int popup) {
     fake_ui_reset(MKW_UI_HOST_LAUNCHER, NULL);
     assert(mkwmp_ui_start(fake_ui_api(), "1.7.0-test") && fake_ui_refusals() == 0);
     assert(ui_has_popup() == popup);
-    fake_ui_dump(g_text, sizeof g_text);
-    if (popup) {
-        assert(strstr(g_text, "page options sidebar \"MKWRecompMP\" start=account\n"));
-        assert(strstr(g_text, "nav options/infinity \"Infinity\" icon=friends order=1\n"));   // never hidden
-        assert(strstr(g_text, "page online sidebar \"Online\" start=status\n"));
-        assert(strstr(g_text, "nav online/infinity \"Infinity\" icon=friends order=1\n"));
-    } else {
-        assert(strstr(g_text, "page options sidebar \"MKWRecompMP\"\n"));   // start_entry not read
-        assert(strstr(g_text, "nav options/infinity \"Infinity\" icon=friends order=1 flags=4\n"));
-        assert(strstr(g_text, "page online sidebar \"Online\"\n"));
-        assert(strstr(g_text, "nav online/infinity \"Infinity\" icon=friends order=1 flags=4\n"));
-    }
 
     // going online through the game's Online Play shows nothing of the invitation, the first time either
     mkwmp_online_play_clicked(1, "racer");
@@ -507,18 +491,9 @@ static void test_invitation(int popup) {
     if (popup) assert(!strcmp(fake_ui_popup_shown(), "") && fake_ui_popup_calls() == 2 && !fake_ui_opened());
     else assert(!strcmp(fake_ui_opened(), "") && fake_ui_popup_calls() == 0);
 
-    if (popup) {   // the page's own build shows nothing new and nothing hides Infinity again
-        assert(fake_ui_build(MKW_UI_PAGE, "options", 1, g_text, sizeof g_text) == 0);
-        assert(fake_ui_build(MKW_UI_PAGE, "online", 1, g_text, sizeof g_text) == 0);
-        plat_sleep_ms(800);
-        fake_ui_dump(g_text, sizeof g_text);
-        assert(strstr(g_text, "nav options/infinity \"Infinity\" icon=friends order=1\n") &&
-               strstr(g_text, "nav online/infinity \"Infinity\" icon=friends order=1\n"));
-    }
     assert(fake_ui_close() == 1);
     fake_ui_with_popup(0);
-    printf("invitation: never by itself going online; asked for, %s; Not now closes it; Options opens on Account (%s)\n", popup ? "a popup" : "the drawer",
-           popup ? "start_entry" : "Infinity hidden until the page builds");
+    printf("invitation: never by itself going online; asked for, %s; Not now closes it\n", popup ? "a popup" : "the drawer");
 }
 
 // ---- the library's own export, as the start screen calls it: no MkwPluginApi, no mkw_plugin_init before it
@@ -561,10 +536,11 @@ static void test_library(const char *path, const char *mod_dir) {
         plat_sleep_ms(1);
     }
     assert(strstr(g_text, "text dim \"Running in the start screen.\"\n"));
+    if (!strstr(g_text, "\"Luz on 127.0.0.1:9\"")) fprintf(stderr, "%s\n", g_text);
     assert(strstr(g_text, "row_action about.account \"Account in this profile\" \"Luz on 127.0.0.1:9\"\n"));
     // Play or Quit: on_close leaves nothing; the mod enabled again: mkw_ui_init again
     assert(fake_ui_close() == 1 && fake_ui_count(MKW_UI_ANY) == 0);
-    assert(strstr(fake_ui_last_log(), "28 registration(s) removed"));
+    assert(strstr(fake_ui_last_log(), REMOVED));
     assert(init(fake_ui_api(), MKW_UI_VERSION, &message) == 0 && fake_ui_count(MKW_UI_ANY) == N_REGISTERED);
     assert(fake_ui_close() == 1 && fake_ui_count(MKW_UI_ANY) == 0);
     printf("library: mkw_ui_init without a plugin API registers %d, on_close removes them, twice\n", N_REGISTERED);

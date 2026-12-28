@@ -242,7 +242,7 @@ int main(int argc, char **argv) {
     assert(mkwmp_ui_start(fake_ui_api(), "test"));
     assert(fake_ui_has(MKW_UI_NAV_ITEM, "options/voice") && fake_ui_has(MKW_UI_NAV_ITEM, "online/voice") &&
            fake_ui_has(MKW_UI_PAGE, "camera-test"));
-    assert(fake_ui_has(MKW_UI_NAV_ITEM, "options/account") && fake_ui_has(MKW_UI_NAV_ITEM, "online/status"));   // the others' stay
+    assert(fake_ui_has(MKW_UI_NAV_ITEM, "options/account") && fake_ui_has(MKW_UI_NAV_ITEM, "online/account"));   // the others' stay
     fake_ui_setting("voice_input", "in-gone");   // chosen once, unplugged since
     fake_ui_setting("mutes.1", "123:Bia,456");
     assert(build("options/voice", 1) >= 1);
@@ -502,10 +502,11 @@ int main(int argc, char **argv) {
     plat_sleep_ms(600);
     assert(fc.start_calls == starts);
 
-    // ---- Online > Voice in the game
+    // ---- Online > Voice & Camera in the game: the room first, then the settings
     assert(build("online/voice", 1) >= 2);
     for (uint64_t until = plat_ms() + 20000; plat_ms() < until && !has("list_item vp."); plat_sleep_ms(2)) build("online/voice", 0);
     wait_for("online/voice", "list_item mute.4242 \"Caio\"");   // the muted players are read on the worker too
+    assert(has("list_end\nrow_toggle voice.on ") && has("section \"Camera\"\n"));
     wait_for("online/voice", "list_item vp.4242 \"Caio\"");     // and the room's names follow them on a later pass
     char luz_line[160], bia_line[160];
     snprintf(luz_line, sizeof luz_line, "list_item vp.%llu \"Luz (you)\" \"\" icon=avatar\n", (unsigned long long)luz);
@@ -516,7 +517,7 @@ int main(int argc, char **argv) {
     assert(has(luz_line) && has(bia_line));   // yourself has no action: you are not muted from here
     if (!has("list_item vp.4242 \"Caio\" \"Muted\" icon=avatar [Unmute]\nlist_end\n")) fprintf(stderr, "%s\n", g_text);
     assert(has("list_item vp.4242 \"Caio\" \"Muted\" icon=avatar [Unmute]\nlist_end\n"));
-    assert(has("section \"Muted players\"\nlist_begin voice.muted \"Nobody is muted.\"\nlist_item mute.4242 \"Caio\" \"\" icon=avatar [Unmute]\nlist_end\n"));
+    assert(has("section \"Muted players\"\nlist_begin voice.mutes \"Nobody is muted.\"\nlist_item mute.4242 \"Caio\" \"\" icon=avatar [Unmute]\nlist_end\n"));
     // mute the talker, unmute the muted one
     char id[64];
     snprintf(id, sizeof id, "vp.%llu", (unsigned long long)bia);
@@ -555,7 +556,7 @@ int main(int argc, char **argv) {
     assert(build("options/voice", 1) >= 1);
     wait_for("options/voice", "text warn \"The voice library (mkwmp-voice) was not found next to the mod");
     assert(has("row_choice voice.in \"Microphone\" 0 [System default]\n") && !has("voice.test"));
-    assert(build("online/voice", 1) == 3 && has("section \"Voice\"\n"));   // the start screen's entry is the pointer to the settings
+    assert(!has("voice.state"));   // the start screen has no room
     assert(fake_ui_close() == 1);
 
     // ---- the loader: the library that was built (the first ABI and the tests)

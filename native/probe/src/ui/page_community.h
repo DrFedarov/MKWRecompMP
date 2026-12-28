@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
 // The page "community": the invitation to the official Discord server, a drawer with a banner (the mod's
 // assets/community-bg.jpg with assets/community-logo.png over it, drawn in a canvas), the message, Join and Not now.
-// It is Mods > MKWMP > Options > Infinity and the overlay's Online > Infinity, each sidebar's first entry. Up to 2.0.18
+// It is also the last entry of both sidebars, Infinity. Up to 2.0.18
 // it also showed by itself the first time a player went online; signing in needs Discord (the page "discord-link"),
 // so from 2.0.19 it never shows by itself (the user's decision, 2026-12-19).
 #ifndef MKWMP_PAGE_COMMUNITY_H
@@ -29,10 +29,5 @@ void mkwmp_community_show_page(const char *page_id);
 // In the game: the runtime's menu_open (plugin API 4). The overlay drops a page a mod asks for while the game has the
 // screen, so the invitation first opens the runtime's menu with it, and asks for its pages once the menu is up.
 void mkwmp_community_set_menu_open(void (*menu_open)(int open));
-// The page "options"'s own build (it adds nothing): Options > Infinity shows once the page is on screen, so the page
-// opens on Account with Infinity above it. UI thread.
-void mkwmp_community_options_build(const MkwUiBuilder *b, void *user);
-// The same for the page "online" (the overlay's tab): it opens on Status with Infinity above it. UI thread.
-void mkwmp_community_online_build(const MkwUiBuilder *b, void *user);
 
 #endif

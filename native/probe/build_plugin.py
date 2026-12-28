@@ -101,7 +101,7 @@ NATIVE_UI_NEEDS_POSIX = NATIVE_UI_NEEDS_POSIX + ["plat_net_posix.c", "plat_secre
 NATIVE_UI_LIBS_WIN = NATIVE_UI_LIBS_WIN + ["-lws2_32", "-lcrypt32"]
 # M4, friends on MKWMP servers: the presence and the long poll (online/friendsvc.c), the notifications' rules
 # (online/friendwatch.c), the page "friends" with its home items and Options > Notifications
-# (ui/page_friends.c). M5, the page "online" behind the overlay's tab: status, seat and queue, the hacks card
+# (ui/page_friends.c). M5, the overlay's tab "online": seat and queue, the hacks card, on Account
 # (ui/page_online.c).
 NATIVE_UI = NATIVE_UI + ["online/friendwatch.c", "online/friendsvc.c", "ui/page_friends.c", "ui/discord_avatar.c", "ui/page_online.c"]
 # M6, the lobby and reports: the current lobby in memory (online/lobby.c), Report Abuse (online/report.c), and their

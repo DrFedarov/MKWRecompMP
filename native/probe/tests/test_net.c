@@ -324,7 +324,7 @@ int main(int argc, char **argv) {
         const char *why = "The server list can't be reached, so there is no server to play on yet. The mod tries again by itself.";
         WAIT(30000, TOLD(why));
         assert(is("server", "") && ACCOUNT(why));
-        fake_ui_build(MKW_UI_NAV_ITEM, "online/status", 0, g_text, sizeof g_text);
+        fake_ui_build(MKW_UI_NAV_ITEM, "online/account", 0, g_text, sizeof g_text);
         assert(strstr(g_text, why));
         assert(go_online() && !g_cfg.server[0]);   // Online Play all the same: no seat, and why
         assert(seat().state == SEAT_UNAVAILABLE);

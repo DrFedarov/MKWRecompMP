@@ -13,7 +13,7 @@
 
 // Reads <mod folder>/CHANGELOG.md and registers the sidebar entry options/whatsnew (order: its place) and the page
 // "whatsnew-notes". 1 done. Called by mkwmp_ui_pages_register after the Options page exists.
-int mkwmp_page_whatsnew_register(int order);
+int mkwmp_page_whatsnew_register(void);
 
 // For the tests: the changelog text (len bytes) as the page reads it; how many releases it found.
 int whatsnew_parse(const char *text, size_t len);

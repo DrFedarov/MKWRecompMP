@@ -54,6 +54,17 @@ uint32_t mkwmp_ui_plugin_api(void);
 // thread.
 int ui_page(MkwUiPage page);
 int ui_nav(MkwUiNavItem item);         // an entry of a SIDEBAR_CONTENT page's sidebar
+// The same entry in both of the mod's sidebars, "options" (Mods > MKWRecompMP > Options) and "online" (the overlay's tab):
+// a player finds everything in either. item.page is not read.
+int ui_nav_both(MkwUiNavItem item);
+// Where the entries stand, in both sidebars. Entries whose order has the same hundreds are a group: a runtime that knows
+// this (the PS5's) draws a rule between two groups, any other only sorts.
+enum {
+    ORDER_ACCOUNT = 10,        // always the first: signing in is what a new player looks for
+    ORDER_FRIENDS = 110, ORDER_LOBBY = 120, ORDER_VOICE = 130,
+    ORDER_VOICE_OPTIONS = 205, // the page "options" has no other entry of the group above
+    ORDER_NOTIFICATIONS = 210, ORDER_ANTICHEAT = 220, ORDER_WHATSNEW = 230, ORDER_SUPPORT = 240, ORDER_ABOUT = 250, ORDER_INFINITY = 260,
+};
 int ui_tab(MkwUiTab tab);
 int ui_home(MkwUiHomeItem item);
 // A toast: one with the id of a toast still shown replaces it; id NULL: a new one each call. Not remembered (the

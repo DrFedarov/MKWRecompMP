@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
-// Options > Voice & Camera and the Online tab's "Voice": see page_voice.h. A build copies the settings the worker read,
+// Voice & Camera: see page_voice.h. A build copies the settings the worker read,
 // the voice library's view and the camera library's list, and formats text. What the player does is a call that queues
 // work on the core's worker (a settings write, a device test). The meter is a canvas: its draw reads the library's
 // level, which returns at once.
@@ -30,9 +30,9 @@ static const struct {
         *camera_title, *camera_on, *camera_on_desc, *camera_mine, *camera_mine_desc, *camera_consent, *camera_no_lib, *camera,
         *camera_desc, *first_camera, *camera_test, *camera_test_value, *camera_test_desc, *muted_title, *muted_none, *unmute,
         *mute, *unknown_player, *rolled;
-    // the Online tab's entry
-    const char *room_title, *room_start, *room_start_text, *no_room, *no_room_text, *in_room, *in_room_on, *in_room_start,
-        *in_room_off, *nobody, *you, *talking, *muted, *no_mic_peer, *player, *loading, *library_missing, *muted_entry;
+    // the room, in the game
+    const char *no_room, *no_room_text, *in_room, *in_room_on, *in_room_start, *in_room_off, *nobody, *you, *talking, *muted,
+        *no_mic_peer, *player;
 } kTextEn = {
     .level = K("voice.level", "Microphone level"),
     .title = K("voice.title", "Voice & Camera"),
@@ -82,9 +82,6 @@ static const struct {
     .mute = K("voice.mute", "Mute"),
     .unknown_player = K("voice.unknown_player", "Unknown player"),
     .rolled = "...",
-    .room_title = K("voice.room_title", "Voice"),
-    .room_start = K("voice.room_start", "Voice chat runs in a private friend room while you play. Choose the devices and the volumes in Mods > MKWRecompMP > Options > Voice & Camera."),
-    .room_start_text = K("voice.room_start_text", "Who is talking, and the players you muted, show here during a game."),
     .no_room = K("voice.no_room", "No voice here"),
     .no_room_text = K("voice.no_room_text", "Voice and the camera exist only in a private friend room (Online, Friends). A matchmade race or battle has none."),
     .in_room = K("voice.in_room", "In a friend room"),
@@ -97,9 +94,6 @@ static const struct {
     .muted = K("voice.muted", "Muted"),
     .no_mic_peer = K("voice.no_mic_peer", "No microphone"),
     .player = K("voice.player", "Player"),
-    .loading = K("voice.loading", "Looking for the voice library..."),
-    .library_missing = K("voice.library_missing", "The voice library (mkwmp-voice) was not found next to the mod."),
-    .muted_entry = K("voice.muted_entry", "Muted players"),
 };
 MKWMP_STR_TABLE(kText, kTextEn)
 #define kText (*kText_get_())
@@ -378,40 +372,7 @@ static void mutes_list(const MkwUiBuilder *b, const char *list_id, const char *e
     b->list_end(b);
 }
 
-static void build_options(const MkwUiBuilder *b, void *user) {
-    (void)user;
-    if (!ui_builder_ok(b)) return;
-    if (b->opened) {
-        voicedev_test_end();   // a test of an earlier visit ended with it: the switch starts off
-        page_voice_settings_read();
-        voicedev_refresh();
-        voicedev_mutes_reload();
-    }
-    VoiceUiSettings s;
-    VoiceDevView v;
-    page_voice_settings(&s);
-    voicedev_view(&v);
-    b->section(b, kText.voice_title);
-    if (!s.loaded) {
-        b->busy(b, kText.reading);
-        return;
-    }
-    int on = s.voice;
-    if (b->row_toggle(b, "voice.on", kText.voice_on, kText.voice_on_desc, &on)) {
-        plat_lock(&g_lock);
-        V.voice = on;
-        plat_unlock(&g_lock);
-        changed(W_VOICE);
-        if (!on) voicedev_test_end();
-    }
-    if (s.voice) voice_rows(b, &s, &v);
-    b->section(b, kText.camera_title);
-    camera_rows(b, &s);
-    b->section(b, kText.muted_title);
-    mutes_list(b, "voice.mutes", kText.muted_none);
-}
-
-// ---- the Online tab's entry
+// ---- the room, in the game
 // The names of the friends the account has, by the account id the voice room says (friendsvc's list; hashed once per list).
 static struct { uint32_t rev; int valid, n; uint64_t account[SEATAPI_FRIENDS_MAX]; char name[SEATAPI_FRIENDS_MAX][SEATAPI_NAME_MAX + 1]; } g_names;
 
@@ -437,73 +398,90 @@ static const char *name_of(uint64_t account, const VoiceMute *mutes, int n_mutes
     return out;
 }
 
-static void build_room(const MkwUiBuilder *b, void *user) {
-    (void)user;
-    if (!ui_builder_ok(b)) return;
-    b->section(b, kText.room_title);
-    if (b->host != MKW_UI_HOST_GAME) {   // the start screen has no room: the way to the settings
-        b->text(b, MKW_UI_TONE_NORMAL, kText.room_start);
-        b->text(b, MKW_UI_TONE_DIM, kText.room_start_text);
+// Who is in the room and who talks. Nothing until the library is there (what is missing is said with the devices).
+static void room_part(const MkwUiBuilder *b, const VoiceUiSettings *s, const VoiceDevView *v) {
+    VoiceRoom room;
+    voicedev_room(&room);
+    if (v->lib != VOICEDEV_LIB_READY) return;
+    MkwUiIcon mic = ui_icon("mic");
+    if (!room.known || room.relay != 2 || !room.room_id) {
+        b->card(b, "voice.state", kText.no_room, kText.no_room_text, &mic, MKW_UI_TONE_NORMAL);
         return;
     }
+    const char *text = !s->voice ? kText.in_room_off : room.running ? kText.in_room_on : kText.in_room_start;
+    b->card(b, "voice.state", kText.in_room, text, &mic, !s->voice ? MKW_UI_TONE_WARN : MKW_UI_TONE_OK);
+    VoiceMute mutes[VOICEDEV_MUTES_MAX];
+    int n_mutes = voicedev_mutes(mutes, VOICEDEV_MUTES_MAX);
+    refresh_names();
+    OnlineSnapshot snap;
+    online_core_snapshot(&snap);
+    b->list_begin(b, "voice.peers", kText.nobody);
+    for (int i = 0; i < room.n; i++) {
+        const VoicePeer *p = &room.peer[i];
+        char name[64], title[96], id[64];
+        const char *actions[1];
+        int n_actions = 0;
+        name_of(p->account, mutes, n_mutes, name, sizeof name);
+        if (p->self) snprintf(title, sizeof title, kText.you, snap.name[0] ? snap.name : kText.player);
+        else snprintf(title, sizeof title, "%s", name);
+        const int muted = p->muted || voicedev_is_muted(p->account);
+        const char *detail = p->self ? (room.listen_only ? kText.no_mic_peer : p->talking ? kText.talking : "")
+                             : muted ? kText.muted : p->talking ? kText.talking : "";
+        if (!p->self) actions[n_actions++] = muted ? kText.unmute : kText.mute;
+        snprintf(id, sizeof id, "vp.%llu", (unsigned long long)p->account);
+        if (ui_person_item(b, id, p->self ? snap.name : name, title, detail, 0,
+                           p->talking ? MKW_UI_TONE_OK : MKW_UI_TONE_NORMAL, actions, n_actions) == 2 && !p->self)
+            voicedev_mute(p->account, strcmp(name, kText.player) ? name : "", !muted);   // a name the list does not know is not kept
+    }
+    b->list_end(b);
+}
+
+static void build(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    if (!ui_builder_ok(b)) return;
     if (b->opened) {
+        voicedev_test_end();   // a test of an earlier visit ended with it: the switch starts off
         page_voice_settings_read();
         voicedev_refresh();
         voicedev_mutes_reload();
     }
-    VoiceDevView v;
-    VoiceRoom room;
     VoiceUiSettings s;
-    voicedev_view(&v);
-    voicedev_room(&room);
+    VoiceDevView v;
     page_voice_settings(&s);
-    MkwUiIcon mic = ui_icon("mic");
-    if (v.lib == VOICEDEV_LIB_UNKNOWN || v.lib == VOICEDEV_LIB_LOADING) {
-        b->busy(b, kText.loading);
+    voicedev_view(&v);
+    b->section(b, kText.voice_title);
+    if (!s.loaded) {
+        b->busy(b, kText.reading);
         return;
     }
-    if (v.lib == VOICEDEV_LIB_MISSING) {
-        b->text(b, MKW_UI_TONE_WARN, kText.library_missing);
-    } else if (!room.known || room.relay != 2 || !room.room_id) {
-        b->card(b, "voice.state", kText.no_room, kText.no_room_text, &mic, MKW_UI_TONE_NORMAL);
-    } else {
-        const char *text = !s.voice ? kText.in_room_off : room.running ? kText.in_room_on : kText.in_room_start;
-        b->card(b, "voice.state", kText.in_room, text, &mic, !s.voice ? MKW_UI_TONE_WARN : MKW_UI_TONE_OK);
-        VoiceMute mutes[VOICEDEV_MUTES_MAX];
-        int n_mutes = voicedev_mutes(mutes, VOICEDEV_MUTES_MAX);
-        refresh_names();
-        OnlineSnapshot snap;
-        online_core_snapshot(&snap);
-        b->list_begin(b, "voice.peers", kText.nobody);
-        for (int i = 0; i < room.n; i++) {
-            const VoicePeer *p = &room.peer[i];
-            char name[64], title[96], id[64];
-            const char *actions[1];
-            int n_actions = 0;
-            name_of(p->account, mutes, n_mutes, name, sizeof name);
-            if (p->self) snprintf(title, sizeof title, kText.you, snap.name[0] ? snap.name : kText.player);
-            else snprintf(title, sizeof title, "%s", name);
-            const int muted = p->muted || voicedev_is_muted(p->account);
-            const char *detail = p->self ? (room.listen_only ? kText.no_mic_peer : p->talking ? kText.talking : "")
-                                 : muted ? kText.muted : p->talking ? kText.talking : "";
-            if (!p->self) actions[n_actions++] = muted ? kText.unmute : kText.mute;
-            snprintf(id, sizeof id, "vp.%llu", (unsigned long long)p->account);
-            if (ui_person_item(b, id, p->self ? snap.name : name, title, detail, 0,
-                               p->talking ? MKW_UI_TONE_OK : MKW_UI_TONE_NORMAL, actions, n_actions) == 2 && !p->self)
-                voicedev_mute(p->account, strcmp(name, kText.player) ? name : "", !muted);   // a name the list does not know is not kept
-        }
-        b->list_end(b);
+    if (b->host == MKW_UI_HOST_GAME) room_part(b, &s, &v);   // the start screen has no room
+    int on = s.voice;
+    if (b->row_toggle(b, "voice.on", kText.voice_on, kText.voice_on_desc, &on)) {
+        plat_lock(&g_lock);
+        V.voice = on;
+        plat_unlock(&g_lock);
+        changed(W_VOICE);
+        if (!on) voicedev_test_end();
     }
-    b->section(b, kText.muted_entry);
-    mutes_list(b, "voice.muted", kText.muted_none);
+    if (s.voice) voice_rows(b, &s, &v);
+    b->section(b, kText.camera_title);
+    camera_rows(b, &s);
+    b->section(b, kText.muted_title);
+    mutes_list(b, "voice.mutes", kText.muted_none);
 }
 
-int mkwmp_page_voice_register(int order, int online_order) {
+int mkwmp_page_voice_register(void) {
+#ifdef __PROSPERO__   // no voice and no camera library for the console: an entry whose every line says so helps nobody
+    (void)build;
+    return 1;
+#else
     voicedev_set_dir(mkwmp_ui_mod_dir());
-    int ok = ui_nav((MkwUiNavItem){.page = "options", .id = "voice", UI_LABEL(kTextEn.title), .icon = ui_icon("mic"), .order = order,
-                                   .build = build_options});
-    ok &= ui_nav((MkwUiNavItem){.page = "online", .id = "voice", UI_LABEL(kTextEn.room_title), .icon = ui_icon("mic"),
-                                .order = online_order, .build = build_room});
+    MkwUiNavItem item = {.page = "options", .id = "voice", UI_LABEL(kTextEn.title), .icon = ui_icon("mic"),
+                         .order = ORDER_VOICE_OPTIONS, .build = build};
+    int ok = ui_nav(item);
+    item.page = "online", item.order = ORDER_VOICE;
+    ok &= ui_nav(item);
     ok &= mkwmp_page_camera_test_register();
     return ok;
+#endif
 }

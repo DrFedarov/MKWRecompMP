@@ -298,7 +298,7 @@ static void test_service(void) {
     // the badges: requests on the dock icon, the home bar's Y shortcut and the tab's entry; "1 of 2 online" in the
     // drawer's header; no side entry (the chip of before). No toast for the first list.
     WAIT((dump(), strstr(g_text, "page friends content \"Friends\" drawer icon=friends \"1 of 2 online\"\n")));
-    EXPECT_HAS("nav online/friends \"Friends\" icon=friends order=20 badge=1\n");
+    EXPECT_HAS("nav online/friends \"Friends\" icon=friends order=110 badge=1\n");
     EXPECT_HAS("home friends dock \"Friends\" icon=friends page=friends order=0 badge=1 tone=info\n");
     EXPECT_HAS("home friends-y shortcut \"Friends\" icon=friends page=friends order=0 badge=1 button=y tone=info\n");
     EXPECT_NOT("friends-online");

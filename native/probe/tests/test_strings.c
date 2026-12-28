@@ -243,6 +243,32 @@ int main(int argc, char **argv) {
     fake_ui_set_language("nl");                   // no file
     assert(!strcmp(mkwmp_str(lobby), "Lobby") && !strcmp(TR("about.title", "About"), "About"));
 
+    // ---- the way to a page: through Mods in the start screen, through the tab Online in the game, in every language
+    fake_ui_catalogs(catalogs);
+    for (int host = MKW_UI_HOST_LAUNCHER; ; host = MKW_UI_HOST_GAME) {
+        mkwmp_ui_stop();
+        fake_ui_reset(host, NULL);
+        assert(mkwmp_ui_start(fake_ui_api(), "test"));
+        for (const char *l = "en de es fr it ja ko nl pl pt pt-BR ru tr zh-Hans zh-Hant", *p = l; *p;) {
+            char one[12] = {0};
+            size_t n = strcspn(p, " ");
+            memcpy(one, p, n);
+            fake_ui_set_language(one);
+            const char *t = TR("online.signed_out", "Sign in to play online (Mods > MKWRecompMP > Options > Account).");
+            const char *shown = mkwmp_str(K("online.signed_out", "Sign in to play online (Mods > MKWRecompMP > Options > Account)."));
+            if (host == MKW_UI_HOST_LAUNCHER) assert(!strcmp(shown, t));
+            else {
+                char way[200];
+                const char *rest = strstr(strstr(t, "MKWRecompMP > ") + 14, " > ");
+                snprintf(way, sizeof way, "%s%s", in(one, "pages.online"), rest);
+                const char *at = strstr(shown, way);
+                assert(at && !strstr(shown, "MKWRecompMP") && !strncmp(shown, t, (size_t)(at - shown)));
+            }
+            p += n + (p[n] ? 1 : 0);
+        }
+        if (host == MKW_UI_HOST_GAME) break;
+    }
+
     // ---- the UI closed: English again (the runtime's texts are gone with it)
     fake_ui_set_language("de");
     mkwmp_ui_stop();

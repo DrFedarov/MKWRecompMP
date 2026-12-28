@@ -324,7 +324,7 @@ static int register_page(const char *sub) {
 
 // ---- the home screen's items and the entry's badge
 static PlatLock g_badge_lock = PLAT_LOCK_INIT;
-static int g_badge_online = -1, g_badge_requests = -1, g_badge_total = -1, g_online_order;
+static int g_badge_online = -1, g_badge_requests = -1, g_badge_total = -1;
 static int g_shortcut = -1;   // the runtime took the Y shortcut (1) or refused it (0: one from before shortcuts); -1 not asked
 
 void mkwmp_page_friends_badges(void) {
@@ -350,7 +350,7 @@ void mkwmp_page_friends_badges(void) {
         // Friends there, as a page (such a runtime reads no drawer field either)
         plat_store(&g_drawer, g_shortcut == 1);
         ui_nav((MkwUiNavItem){.page = "online", .id = "friends", UI_LABEL(kFriendsEn.title), .icon = ui_icon("friends"),
-                              .badge = requests, .order = g_online_order, .build = build_friends});
+                              .badge = requests, .order = ORDER_FRIENDS, .build = build_friends});
     }
     plat_unlock(&g_badge_lock);
 }
@@ -422,16 +422,16 @@ static void build_notifications(const MkwUiBuilder *b, void *user) {
         ui_toast(MKW_UI_TONE_OK, "notify-test", kNotify.test_title, kNotify.test_text);
 }
 
-int mkwmp_page_friends_register(int notifications_order, int online_order) {
+int mkwmp_page_friends_register(void) {
     page_reset();
     plat_store(&g_notify_read, 0);
     plat_lock(&g_badge_lock);
-    g_badge_online = g_badge_requests = g_badge_total = -1, g_online_order = online_order, g_shortcut = -1;
+    g_badge_online = g_badge_requests = g_badge_total = -1, g_shortcut = -1;
     plat_unlock(&g_badge_lock);
     plat_store(&g_drawer, 0);
     int ok = register_page(NULL);
-    ok &= ui_nav((MkwUiNavItem){.page = "options", .id = "notifications", UI_LABEL(kNotifyEn.title), .icon = ui_icon("bell"),
-                                .order = notifications_order, .build = build_notifications});
+    ok &= ui_nav_both((MkwUiNavItem){.id = "notifications", UI_LABEL(kNotifyEn.title), .icon = ui_icon("bell"),
+                                .order = ORDER_NOTIFICATIONS, .build = build_notifications});
     mkwmp_page_friends_badges();   // the dock icon, the side entry and online/friends, with nothing to count yet
     friendsvc_on_events(on_events);
     friendsvc_on_changed(mkwmp_page_friends_badges);

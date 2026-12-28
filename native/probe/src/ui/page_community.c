@@ -214,7 +214,7 @@ static int has_columns(const MkwUiBuilder *b) {
     return MKW_UI_HAS(b, MkwUiBuilder, heading) && b->column && b->columns_end && b->heading;
 }
 
-// user: non-NULL for the drawer (Join and Not now close it), NULL for Options > Infinity (it stays)
+// user: non-NULL for the drawer (Join and Not now close it), NULL for the entry Infinity (it stays)
 static void build(const MkwUiBuilder *b, void *user) {
     const int drawer = user != NULL;
     if (!ui_builder_ok(b)) return;
@@ -224,9 +224,8 @@ static void build(const MkwUiBuilder *b, void *user) {
         return;
     }
     if (!drawer) {   // a sidebar entry: a card on top, level with the entry, then the banner, the message and Join
-        // A pad's right moves the focus to the nearest stop that way (the runtime's kit, Ui::Nearest). Infinity is the
-        // first entry: under the banner Join would be farther than the overlay's tabs over the content, and right from
-        // the entry would go to a tab. The card (pressed: as Join) is beside the entry.
+        // A pad's right moves the focus to the nearest stop that way (the runtime's kit, Ui::Nearest): the card (pressed:
+        // as Join) is at the top, where Join would be under the banner.
         const uint32_t logo = plat_load(&g_logo);
         const MkwUiIcon icon = logo ? (MkwUiIcon){.kind = MKW_UI_ICON_TEXTURE, .texture = logo} : ui_icon("friends");
         if (b->card(b, "cm.card", "Infinity", kCommunity.heading, &icon, MKW_UI_TONE_NORMAL)) ui_open_url(MKWMP_COMMUNITY_URL);
@@ -276,33 +275,9 @@ static void build_link(const MkwUiBuilder *b, void *user) {
     b->text(b, MKW_UI_TONE_DIM, "discord.gg/8G8DEZ9Ukr");
 }
 
-// ---- Infinity: the first entry of the sidebars of Mods > MKWMP > Options and of the overlay's tab Online, never the one
-// the page opens on. A runtime with MkwUiApi.popup also reads MkwUiPage.start_entry, which pages.c sets (Account,
-// Status): the entry is never hidden there. Before it, a runtime opens a sidebar page on its first entry that is not
-// HIDDEN. So there the entry is HIDDEN while its page is not on screen: the page opens on its start entry, and in that
-// first frame the page's own build (mkwmp_community_*_build) shows the entry above it, which stays selected. A watcher
-// hides it again once the page has not been built for HIDE_AFTER_MS (the start screen and the overlay build a shown page
-// every frame).
-enum { HIDE_AFTER_MS = 500 };
-enum { SPOT_OPTIONS, SPOT_ONLINE, SPOTS };
-typedef struct NavSpot {
-    const char *page;
-    int32_t hidden;
-    uint64_t built_ms;
-} NavSpot;
-static NavSpot g_spots[SPOTS] = {{"options", 1, 0}, {"online", 1, 0}};
 static PlatThread *g_watcher;
 static PlatEvent *g_stop;
 static int32_t g_stopping;
-
-static void register_nav(NavSpot *s, int hidden) {
-    if (ui_has_popup()) hidden = 0;   // start_entry: nothing to hide
-    uint32_t logo = plat_load(&g_logo);
-    MkwUiIcon icon = logo ? (MkwUiIcon){.kind = MKW_UI_ICON_TEXTURE, .texture = logo} : ui_icon("friends");
-    plat_store(&s->hidden, hidden);
-    ui_nav((MkwUiNavItem){.page = s->page, .id = "infinity", .label = "Infinity", .icon = icon, .order = 1, .build = build,
-                          .flags = hidden ? MKW_UI_HIDDEN : 0});
-}
 
 static void register_entries(uint32_t logo) {
     MkwUiIcon icon = logo ? (MkwUiIcon){.kind = MKW_UI_ICON_TEXTURE, .texture = logo} : ui_icon("friends");
@@ -310,22 +285,7 @@ static void register_entries(uint32_t logo) {
                         .user = (void *)1, .present = MKW_UI_PRESENT_DRAWER, .icon = icon});
     ui_page((MkwUiPage){.layout = MKW_UI_LAYOUT_CONTENT, .id = "discord-link", UI_TITLE(mkwmp_discord_link_en.title), .build = build_link,
                         .present = MKW_UI_PRESENT_DRAWER, .icon = icon});
-    for (int i = 0; i < SPOTS; i++) register_nav(&g_spots[i], plat_load(&g_spots[i].hidden));
-}
-
-static void page_built(NavSpot *s) {
-    __atomic_store_n(&s->built_ms, plat_ms(), __ATOMIC_SEQ_CST);
-    if (plat_load(&s->hidden) && !ui_has_popup()) register_nav(s, 0);
-}
-
-void mkwmp_community_options_build(const MkwUiBuilder *b, void *user) {
-    (void)b, (void)user;
-    page_built(&g_spots[SPOT_OPTIONS]);
-}
-
-void mkwmp_community_online_build(const MkwUiBuilder *b, void *user) {
-    (void)b, (void)user;
-    page_built(&g_spots[SPOT_ONLINE]);
+    ui_nav_both((MkwUiNavItem){.id = "infinity", .label = "Infinity", .icon = icon, .order = ORDER_INFINITY, .build = build});
 }
 
 // The invitation over the game: menu_open(1), then the pages OPEN_AFTER_MS later (the overlay drops what a mod asks for
@@ -352,11 +312,6 @@ static void watch(void *arg) {
             open_pages();
             online_core_log("community: %s opened over the game", __atomic_load_n(&g_open_page, __ATOMIC_SEQ_CST));   // never on the game's thread
         }
-        for (int i = 0; i < SPOTS; i++) {
-            NavSpot *s = &g_spots[i];
-            uint64_t at = __atomic_load_n(&s->built_ms, __ATOMIC_SEQ_CST);
-            if (!plat_load(&s->hidden) && plat_ms() - at > HIDE_AFTER_MS && !ui_has_popup()) register_nav(s, 1);
-        }
     }
 }
 
@@ -366,7 +321,6 @@ static void stop_watcher(void) {   // the core stops (on_close): the watcher goe
     plat_event_set(g_stop);
     plat_thread_join(g_watcher);
     g_watcher = NULL;
-    for (int i = 0; i < SPOTS; i++) plat_store(&g_spots[i].hidden, 1);
 }
 
 static void start_watcher(void) {
@@ -414,7 +368,6 @@ void mkwmp_community_show_page(const char *page_id) {
 }
 
 int mkwmp_page_community_register(void) {
-    for (int i = 0; i < SPOTS; i++) plat_store(&g_spots[i].hidden, 1);
     register_entries(plat_load(&g_logo));
     start_watcher();
     load_pictures();   // the logo is the sidebar entry's icon: read once, on the worker

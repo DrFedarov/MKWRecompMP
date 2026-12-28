@@ -10,8 +10,7 @@
 int mkwmp_debug_setting_on(const char *value) { return value && !strcmp(value, "1"); }
 
 #ifdef MKWMP_BUILTIN
-int mkwmp_page_support_register(int order) {
-    (void)order;
+int mkwmp_page_support_register(void) {
     return 1;
 }
 #else
@@ -274,12 +273,12 @@ static void build(const MkwUiBuilder *b, void *user) {
     b->text(b, MKW_UI_TONE_DIM, kSupport.next_start);
 }
 
-int mkwmp_page_support_register(int order) {
+int mkwmp_page_support_register(void) {
     plat_store(&g_read, 0);
     plat_store(&g_state, IDLE);
     g_home = 0;
     online_core_post(job_read, NULL);   // the start screen's card is right from the start
-    return ui_nav((MkwUiNavItem){.page = "options", .id = "support", UI_LABEL(kSupportEn.title), .icon = ui_icon("file"),
-                                 .order = order, .build = build});
+    return ui_nav_both((MkwUiNavItem){.id = "support", UI_LABEL(kSupportEn.title), .icon = ui_icon("file"),
+                                 .order = ORDER_SUPPORT, .build = build});
 }
 #endif

@@ -14,7 +14,7 @@
 #define MKWMP_DEBUG_SETTING "debug_mode"
 
 // Registers the entry options/support at order. 1 done (also when nothing is registered on a console).
-int mkwmp_page_support_register(int order);
+int mkwmp_page_support_register(void);
 // 1 when the value of the setting turns Debug Mode on ("1").
 int mkwmp_debug_setting_on(const char *value);
 

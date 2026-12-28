@@ -286,7 +286,7 @@ static void build_notes(const MkwUiBuilder *b, void *user) {
     }
 }
 
-int mkwmp_page_whatsnew_register(int order) {
+int mkwmp_page_whatsnew_register(void) {
     const char *mod = mkwmp_ui_mod_dir();
     clear();
     if (mod[0]) {
@@ -299,7 +299,7 @@ int mkwmp_page_whatsnew_register(int order) {
     }
     int ok = ui_page((MkwUiPage){.layout = MKW_UI_LAYOUT_CONTENT, .id = "whatsnew-notes", UI_TITLE(kWhatsNewEn.title),
                                  .build = build_notes});
-    ok &= ui_nav((MkwUiNavItem){.page = "options", .id = "whatsnew", UI_LABEL(kWhatsNewEn.title), .icon = ui_icon("star"),
-                                .order = order, .build = build_whatsnew});
+    ok &= ui_nav_both((MkwUiNavItem){.id = "whatsnew", UI_LABEL(kWhatsNewEn.title), .icon = ui_icon("star"),
+                                .order = ORDER_WHATSNEW, .build = build_whatsnew});
     return ok;
 }

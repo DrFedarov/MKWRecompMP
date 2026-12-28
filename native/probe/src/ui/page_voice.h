@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
-// Options > Voice & Camera and the entry "Voice" of the Online tab (work package M7 of
+// Voice & Camera, an entry of both sidebars: who talks in the room, in the game, and the settings (work package M7 of
 // docs/native-ui/PHASE3-MOD-ONLINE.md): the descriptors over online/voicedev.c (the voice library: device lists, tests,
 // the voice room, the muted players) and camlib.c (the camera library: device list, preview). Settings are the mod's
 // own keys, which the game reads while it runs (seatd.c every 2 s, camera.c at its start):
@@ -26,10 +26,8 @@ void page_voice_settings_read(void);
 // The camera test page's mirror switch: stored and written (keys camera_mirror).
 void page_voice_set_mirror(int on);
 
-// Registers the sidebar entry options/voice (replacing the placeholder: same id), the Online tab's entry online/voice
-// (replacing page_online.c's, so call this after mkwmp_page_online_register) and the page "camera-test"
-// (page_camera_test.c). `order` is the position in the Options sidebar. Points the voice library at the mod's folder.
-// 1 done.
-int mkwmp_page_voice_register(int order, int online_order);
+// Registers the entry "voice" of both sidebars and the page "camera-test" (page_camera_test.c), and points the voice
+// library at the mod's folder. Nothing on the PS5, which has neither library. 1 done.
+int mkwmp_page_voice_register(void);
 
 #endif

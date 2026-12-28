@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
-// Options > Account: see page_account.h. Who plays: the Infinity account, through the SDK's ready-made page
+// Account: see page_account.h. Who plays: the Infinity account, through the SDK's ready-made page
 // (infinity-sdk/parts, infinity_page.h) drawn with the runtime's elements, or a gamertag of the server's own on a server
 // that keeps its accounts itself. Under it the server: Infinity's list, or an address.
 #include "page_account.h"
@@ -9,7 +9,7 @@
 #include "account_text.h"     // mkwmp_account_ready
 #include "canvas.h"
 #include "discord_avatar.h"
-#include "page_online.h"      // mkwmp_online_lines: the seat and the hacks lock
+#include "page_online.h"      // mkwmp_online_cards: the seat and the hacks lock
 #include "ui.h"
 
 #include "../mkw_plugin.h"
@@ -54,6 +54,12 @@ static int runtime_clipboard(void) {
     const MkwUiApi *ui = ui_api();
     return ui && MKW_UI_HAS(ui, MkwUiApi, clipboard_set) && ui->clipboard_set;
 }
+// A console: the player signs in on a phone (InfinityPageUi.phone).
+#ifdef __PROSPERO__
+enum { ON_A_CONSOLE = 1 };
+#else
+enum { ON_A_CONSOLE = 0 };
+#endif
 static int ui_can_copy(void) { return OWN_CLIPBOARD || runtime_clipboard(); }
 static int ui_clipboard_set(const char *text) {
     const MkwUiApi *ui = ui_api();
@@ -126,7 +132,8 @@ static const char *p_translate(void *user, const char *key, const char *english)
 }
 // The QR code of the sign-in page (for a phone): dark modules on white with a 4-module quiet zone, on a canvas. The
 // modules are copied for the canvas's draw (UI thread); each row's runs of dark modules are one rectangle.
-enum { QR_MAX = 177, QR_QUADS = 12000, QR_SIDE = 260 };
+// On a console it is as large as leaves the steps and Cancel on the page with it: the page's stage is 1080 units high.
+enum { QR_MAX = 177, QR_QUADS = 12000, QR_SIDE = ON_A_CONSOLE ? 440 : 260 };
 static uint8_t g_qr[QR_MAX * QR_MAX];
 static int g_qr_size;
 static void draw_qr(const MkwUiCanvas *c, void *user) {
@@ -170,7 +177,8 @@ static void say_note(const MkwUiBuilder *b) {
     if (net_note(note, sizeof note, &failed)) b->text(b, failed ? MKW_UI_TONE_ERROR : MKW_UI_TONE_NORMAL, note);
 }
 
-static void infinity_part(const MkwUiBuilder *b) {
+// 1: the player is signing in on a phone, which has the page for itself.
+static int infinity_part(const MkwUiBuilder *b) {
     static int loaded;   // infinity_load.h's table is each source file's own
     Infinity *inf = net_hold();
     if (inf && !loaded && !(loaded = infinity_load(net_library(), plat_dl_sym))) {
@@ -180,19 +188,24 @@ static void infinity_part(const MkwUiBuilder *b) {
     if (!inf) {
         if (net_missing()) b->text(b, MKW_UI_TONE_WARN, kAccount.no_library);
         else b->busy(b, TR("inf.loading", "Connecting to Infinity..."));
-        return;
+        return 0;
     }
+    InfinityAccount a = {.size = sizeof a};
+    const int known = infinity_account(inf, &a) == INFINITY_OK;
+    const int on_a_phone = ON_A_CONSOLE && known && a.state == INFINITY_SIGN_IN_OPEN;
+    if (on_a_phone) g_headed = 1;   // the QR code takes the hero's place
     InfinityPageUi ui = {
         .size = sizeof ui, .opened = (uint32_t)b->opened, .user = (void *)b,
         .heading = p_heading, .text = p_text, .busy = p_busy, .button = p_button, .field = p_field, .ask = p_ask,
         .player = p_player, .qr = p_qr, .open_url = p_open_url, .translate = p_translate,
         .play = b->host == MKW_UI_HOST_GAME && API_HAS_C(g_api, menu_open) ? p_play : NULL,   // the start screen has its own Play
+        .phone = ON_A_CONSOLE,
     };
     infinity_page(inf, &ui);
-    InfinityAccount a = {.size = sizeof a};
-    const int held = infinity_account(inf, &a) == INFINITY_OK && a.state == INFINITY_ACCOUNT_HELD;
     net_release();
-    if (held) b->text(b, MKW_UI_TONE_NORMAL, TR("inf.held", "If this should be over by now, sign out and sign in again."));
+    if (known && a.state == INFINITY_ACCOUNT_HELD)
+        b->text(b, MKW_UI_TONE_NORMAL, TR("inf.held", "If this should be over by now, sign out and sign in again."));
+    return on_a_phone;
 }
 
 // ---- a server with accounts of its own
@@ -352,23 +365,6 @@ static void server_part(const MkwUiBuilder *b, const char *server, int own) {
     else if (typed[0] && b->button(b, "srv.use", TR("own.use", "Use this server"), MKW_UI_BUTTON_NORMAL)) net_choose(typed, 1);
 }
 
-static void seat_part(const MkwUiBuilder *b) {
-    char hacks[400], title[120], text[300];
-    const int game = b->host == MKW_UI_HOST_GAME;
-    int tone = mkwmp_online_lines(game, hacks, sizeof hacks, title, sizeof title, text, sizeof text);
-    if (hacks[0]) b->card(b, "acc.hacks", TR("online.hacks", "Online play is off"), hacks, NULL, MKW_UI_TONE_ERROR);
-    if (!game || !mkwmp_account_ready()) return;   // the start screen has no seat
-    // seated: "In a room with 6 players. 200 seats on this server."; else the state ("In line: place 3", "No seat yet")
-    const char *line = tone == MKW_UI_TONE_OK ? text : title;
-    if (tone == MKW_UI_TONE_NORMAL) tone = MKW_UI_TONE_DIM;
-    b->list_begin(b, "acc.status", "");
-    if (MKW_UI_HAS(b, MkwUiBuilder, list_item2) && b->list_item2)
-        b->list_item2(b, &(MkwUiListItem){.size = sizeof(MkwUiListItem), .id = "acc.seat", .title = TR("account.seat", "Seat"),
-                                          .subtitle = line, .icon = ui_icon("signal"), .tone = (uint32_t)tone});
-    else b->list_item(b, "acc.seat", TR("account.seat", "Seat"), line, NULL, 0, NULL, 0);
-    b->list_end(b);
-}
-
 static void build_account(const MkwUiBuilder *b, void *user) {
     (void)user;
     if (!ui_builder_ok(b)) return;
@@ -384,15 +380,15 @@ static void build_account(const MkwUiBuilder *b, void *user) {
     // Whose accounts does the server take? It said so itself, else what the settings know of it.
     const int kind = net_server_own(s.server), own = !s.server[0] ? 0 : kind < 0 ? !s.infinity : kind;
     if (own) own_part(b, s.server);
-    else infinity_part(b);
+    else if (infinity_part(b)) return;
     if (mkwmp_setup_locked(b)) b->text(b, MKW_UI_TONE_WARN, mkwmp_setup_locked_text());
-    seat_part(b);
+    mkwmp_online_cards(b);
     server_part(b, s.server, own);
     b->section(b, TR("inf.privacy", "Privacy"));
     b->text(b, MKW_UI_TONE_DIM, TR("privacy.p1", "MKWRecompMP's online play, friends and voice chat are for adults: you must be 18 or older."));
     if (own)
         b->text(b, MKW_UI_TONE_DIM, TR("privacy.p2", "The server keeps your gamertag, a hash of your PIN, your friends and any report you file. "
-                                                     "Unused gamertags are deleted after a month; you can delete yours any time (Options > Account)."));
+                                                     "Unused gamertags are deleted after a month; you can delete yours any time (Account)."));
     b->text(b, MKW_UI_TONE_DIM, TR("privacy.p3", "Voice chat works only in private rooms, relayed live to the players in your room; a camera "
                                                  "you turn on is shown only to mutual friends there. Neither is ever recorded."));
     b->text(b, MKW_UI_TONE_DIM, TR("privacy.p4", "The mod keeps no history of your races on this device: who is in your lobby is known only while you "
@@ -400,7 +396,7 @@ static void build_account(const MkwUiBuilder *b, void *user) {
 }
 
 // ---- the start screen's welcome step and the home card, while the player is not set up (mkwmp_account_ready). Both
-// open "options", which opens on Account (pages.c's start_entry).
+// open "options", which opens on Account, its first entry.
 static PlatLock g_setup_lock = PLAT_LOCK_INIT;
 static int g_setup_last = -1;   // what the step and the card were last set to; -1: not yet
 static int g_setup_order;
@@ -425,11 +421,11 @@ void mkwmp_account_setup_refresh(void) {
     plat_unlock(&g_setup_lock);
 }
 
-int mkwmp_account_register(int order, int home_order) {
+int mkwmp_account_register(int home_order) {
     g_policy_page = ui_page((MkwUiPage){.layout = MKW_UI_LAYOUT_CONTENT, .id = "account-policy", UI_TITLE(kAccountEn.policy),
                                         .build = build_policy, .present = MKW_UI_PRESENT_DRAWER, .icon = ui_icon("user")});
-    const int ok = ui_nav((MkwUiNavItem){.page = "options", .id = "account", UI_LABEL(kAccountEn.nav), .icon = ui_icon("user"),
-                                         .order = order, .build = build_account});
+    const int ok = ui_nav_both((MkwUiNavItem){.id = "account", UI_LABEL(kAccountEn.nav), .icon = ui_icon("user"),
+                                         .order = ORDER_ACCOUNT, .build = build_account});
     plat_lock(&g_setup_lock);
     g_setup_last = -1;   // the runtime dropped what was registered before
     g_setup_order = home_order;

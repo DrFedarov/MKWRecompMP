@@ -65,9 +65,9 @@ static void build(const MkwUiBuilder *b, void *user) {
     b->text(b, MKW_UI_TONE_DIM, kAntiCheat.desc);
 }
 
-int mkwmp_page_anticheat_register(int order) {
+int mkwmp_page_anticheat_register(void) {
     plat_store(&g_read, 0);
     plat_store(&g_on, 1);
-    return ui_nav((MkwUiNavItem){.page = "options", .id = "anticheat", UI_LABEL(kAntiCheatEn.title), .icon = ui_icon("shield"),
-                                 .order = order, .build = build});
+    return ui_nav_both((MkwUiNavItem){.id = "anticheat", UI_LABEL(kAntiCheatEn.title), .icon = ui_icon("shield"),
+                                 .order = ORDER_ANTICHEAT, .build = build});
 }
