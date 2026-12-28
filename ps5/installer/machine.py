@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from console import Problem, size_text
 
@@ -326,6 +327,21 @@ def pick_file(title: str, folder: str) -> str | None:
             if r.returncode in (0, 1):      # 1: closed without a choice
                 return r.stdout.decode("utf-8", "replace").strip("\n")
     return None
+
+
+def fonts() -> None:
+    """The AppImage's fonts, beside the system's own. Before the first window."""
+    ours = Path(os.environ.get("APPDIR", "")) / "fonts"
+    if WINDOWS or not getattr(sys, "frozen", False) or not ours.is_dir():
+        return
+    conf = HOME / "fonts.conf"
+    try:
+        HOME.mkdir(parents=True, exist_ok=True)
+        conf.write_text(f'<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig><dir>{escape(str(ours))}</dir>'
+                        '<dir>/usr/share/fonts</dir><cachedir prefix="xdg">fontconfig</cachedir></fontconfig>\n', encoding="utf-8")
+        os.environ["FONTCONFIG_FILE"] = str(conf)
+    except OSError:
+        pass            # the system's fonts alone
 
 
 def certificates() -> None:

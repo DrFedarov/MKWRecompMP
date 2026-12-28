@@ -731,6 +731,7 @@ def given_game(args: list[str]) -> str:
 
 def main() -> None:
     machine.certificates()
+    machine.fonts()
     if machine.WINDOWS:
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)      # sharp text on a scaled screen

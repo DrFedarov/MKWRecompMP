@@ -48,19 +48,8 @@ id=$("$BOX" create mkwrecompmp-ps5-appimage /bin/true)
 A=$C/AppDir
 cat > "$A/AppRun" <<'EOF'
 #!/bin/sh
-# The fonts of the AppImage beside the system's own (machine.py clean_env keeps this from the programs it starts)
-APPDIR=${APPDIR:-$(dirname "$(readlink -f "$0")")}
-export FONTCONFIG_FILE="$APPDIR/fonts/fonts.conf"
+export APPDIR=${APPDIR:-$(dirname "$(readlink -f "$0")")}
 exec "$APPDIR/app/MKWRecompMP-PS5" "$@"
-EOF
-cat > "$A/fonts/fonts.conf" <<'EOF'
-<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-<fontconfig>
-  <dir prefix="relative">.</dir>
-  <dir>/usr/share/fonts</dir>
-  <cachedir prefix="xdg">fontconfig</cachedir>
-</fontconfig>
 EOF
 printf '[Desktop Entry]\nType=Application\nName=MKWRecompMP for PS5\nExec=MKWRecompMP-PS5\nIcon=mkwrecompmp-ps5\nCategories=Game;\nTerminal=false\nStartupWMClass=MKWRecompMP-PS5\n' \
     > "$A/mkwrecompmp-ps5.desktop"
