@@ -62,7 +62,8 @@ void diag_cut_name(const char *s, const char *name, char *out, size_t cap);
 // member (2026-12-29, 14 members at once), so the error hook alone never sees them. Once a second the worker asks
 // diag_mesh_step with how long ago this game last received and last sent a mesh packet (breadcrumbs.h crumb_pia_age):
 //   - armed while online, in a room the seat tells with 2 or more, and packets come in;
-//   - nothing in for 5 s while this game keeps sending starts a silence, if the room still has 2 or more then; it is
+//   - nothing in for 5 s while this game keeps sending starts a silence, if the room had 2 or more while packets still
+//     came in (the seat may already have dropped it); it is
 //     confirmed once it has lasted DIAG_MESH_CONFIRM_MS more (about 20 s with nothing in), still online. The room
 //     may shrink or go meanwhile: a server that closed the streams drops it from the seat's reply.
 //   - never when this game stopped sending too for 5 s (it left on its own: a new search, the menu), when a
@@ -78,6 +79,7 @@ enum { DIAG_MESH_SILENT_MS = 5000, DIAG_MESH_CONFIRM_MS = 15000, DIAG_MESH_QUIET
 typedef struct {
     int armed;
     uint64_t silent_since;   // plat_ms() the silence started (0: none)
+    int room_answering;      // the room's size at the last step with a packet in within a second
 } DiagMesh;
 int diag_mesh_step(DiagMesh *m, int online, int room_n, uint64_t in_age_ms, uint64_t out_age_ms, uint64_t now_ms,
                    uint64_t last_error_ms);

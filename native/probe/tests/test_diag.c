@@ -98,7 +98,7 @@ static void report(void) {
 // When a lost mesh is reported: nothing in for 20 s while this game still sends, online, in a room of 2+, no error.
 // Steps a second apart; in/out are the ages of the last packet each way.
 static void mesh_step(void) {
-    DiagMesh m = {0, 0};
+    DiagMesh m = {0, 0, 0};
     const uint64_t NONE = UINT64_MAX;
     assert(!diag_mesh_step(&m, 1, 1, 0, 0, 1000, 0) && !m.armed);     // alone in the room: never armed
     assert(!diag_mesh_step(&m, 1, 0, 0, 0, 2000, 0) && !m.armed);     // no room told yet
@@ -138,8 +138,14 @@ static void mesh_step(void) {
         assert(!diag_mesh_step(&m, 1, room, in, out, t += 1000, 0));
     }
     assert(diag_mesh_step(&m, 1, 1, 20000, 100, t += 1000, 0));
-    // no room of others when the silence would start: nothing (and not armed again until packets come in a room)
+    // the seat drops the room in the seconds before the silence starts: the room while it answered counts, reported
     assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
+    assert(!diag_mesh_step(&m, 1, 0, 3000, 100, t += 1000, 0));
+    for (uint64_t in = 5000; in < 20000; in += 1000) assert(!diag_mesh_step(&m, 1, 0, in, 100, t += 1000, 0));
+    assert(diag_mesh_step(&m, 1, 0, 20000, 100, t += 1000, 0));
+    // the room was down to this player while packets still came in: no silence starts, nothing
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
+    assert(!diag_mesh_step(&m, 1, 1, 400, 100, t += 1000, 0) && m.room_answering == 1);
     assert(!diag_mesh_step(&m, 1, 1, 5000, 100, t += 1000, 0) && !m.armed && !m.silent_since);
     for (int i = 0; i < 30; i++) assert(!diag_mesh_step(&m, 1, 5, 6000 + 1000u * i, 100, t += 1000, 0));
     // an error more than a minute before the silence does not cover it

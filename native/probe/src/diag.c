@@ -148,7 +148,10 @@ int diag_mesh_step(DiagMesh *m, int online, int room_n, uint64_t in_age_ms, uint
         return 0;
     }
     if (in_age_ms < DIAG_MESH_SILENT_MS) {   // the mesh answers
-        if (in_age_ms <= 1000 && room_n >= 2) m->armed = 1;
+        if (in_age_ms <= 1000) {   // a packet in the last second: the room as it is while the mesh still runs
+            if (room_n >= 2) m->armed = 1;
+            m->room_answering = room_n;
+        }
         m->silent_since = 0;
         return 0;
     }
@@ -159,9 +162,10 @@ int diag_mesh_step(DiagMesh *m, int online, int room_n, uint64_t in_age_ms, uint
         return 0;
     }
     if (!m->silent_since) {
-        // a room of others when the silence starts; after that the seat may drop the room before the report (it is
-        // what a server that closed the streams does), so a smaller room or none later does not cancel it
-        if (room_n < 2) {
+        // a room of others while the mesh last answered; after that the seat may drop the room before the report (it
+        // is what a server that closed the streams does), so a smaller room or none later does not cancel it. A room
+        // really down to this player alone has nobody sending in, and never arms.
+        if (m->room_answering < 2) {
             m->armed = 0;
             return 0;
         }
@@ -352,7 +356,10 @@ static void mesh_hold(uint64_t now, uint64_t in_age) {
     if (!r || strlen(r) >= sizeof g_mesh.json) return;
     memcpy(g_mesh.json, r, strlen(r) + 1);
     g_mesh.began = now > in_age ? now - in_age : 0;
-    g_mesh.due = now + DIAG_MESH_HOLD_MS + (uint64_t)(t[1] / 1000000 % DIAG_MESH_JITTER_MS);   // the clock's ms
+    // 0-30 s from the whole wall clock in ms, scrambled (Knuth's multiplicative hash): members confirm within a second
+    // of each other, so the low digits alone would not spread them
+    uint64_t wall = (uint64_t)e.at_unix_ms;
+    g_mesh.due = now + DIAG_MESH_HOLD_MS + (wall * 2654435761u >> 16) % DIAG_MESH_JITTER_MS;
     g_mesh.until = g_mesh.due + DIAG_MESH_PENDING_MS;
 }
 
@@ -370,7 +377,12 @@ static int mesh_flush(uint64_t now, int spaced, uint64_t *last_send) {
     if (now < g_mesh.due || !spaced) return 0;
     int what = send_one(g_mesh.json);
     if (what != DIAG_KEEP || plat_load(&g_seated)) *last_send = now;
-    if (what == DIAG_KEEP && diag_queue_add(g_queue, sizeof g_queue, g_mesh.json)) queue_save();
+    // not answered: tried again a minute later, until `until`, never put in the queue (an error must still be able to
+    // drop it, and it must not push a waiting error report out of the file)
+    if (what == DIAG_KEEP) {
+        g_mesh.due = now + DIAG_SPACING_MS;
+        return 1;
+    }
     if (what == DIAG_SENT) mkwmp_log("diag: mesh_lost reported");
     g_mesh.json[0] = 0;
     return 1;
@@ -380,7 +392,7 @@ static void worker(void *unused) {
     (void)unused;
     uint64_t last_send = 0;   // plat_ms() of the last report that reached a server (0: none yet)
     static char json[SEATAPI_DIAG_MAX + 1];
-    DiagMesh mesh = {0, 0};
+    DiagMesh mesh = {0, 0, 0};
     uint64_t last_mesh = 0;   // plat_ms() of the last lost-mesh report (0: none)
     for (;;) {
         plat_event_wait(g_wake, 1000);   // a second: the mesh is looked at that often (diag_mesh_step)
