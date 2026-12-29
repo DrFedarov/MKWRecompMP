@@ -104,6 +104,9 @@ int crumb_state_at(int i, char key[CRUMB_KEY], char value[CRUMB_VALUE]) {
 static CrumbRoom g_room;
 static volatile uint32_t g_room_seq;
 static PlatLock g_room_lock = PLAT_LOCK_INIT;
+// The last room this player came into, kept while a reply has no room (under the lock): g_gone_ms is when it went.
+static CrumbRoom g_entry;
+static uint64_t g_gone_ms;
 
 int crumb_room_host(const CrumbRoom *room) {
     return room->n > 0 && room->ussid && room->ussids[0] == room->ussid;   // ussids ascending: the first hosts the mesh
@@ -131,9 +134,22 @@ void crumb_room(const char *lobby, uint32_t ussid, const uint32_t *ussids, int n
     if (next.lobby[0] && !strcmp(next.lobby, g_room.lobby)) {
         next.since = g_room.since;   // the same lobby: still the room this player came into
         next.entered_n = g_room.entered_n;
+        next.entered_first = g_room.entered_first;
+    } else if (next.lobby[0] && !strcmp(next.lobby, g_entry.lobby) && g_gone_ms &&
+               next.ms - g_gone_ms < CRUMB_ROOM_GONE_MS) {
+        next.since = g_entry.since;  // back within a minute of a reply without it (the seat drops a stale room)
+        next.entered_n = g_entry.entered_n;
+        next.entered_first = g_entry.entered_first;
     } else if (next.lobby[0]) {
         next.since = next.ms;
         next.entered_n = next.n;
+        next.entered_first = next.n ? next.ussids[0] : 0;
+    }
+    if (next.lobby[0]) {
+        g_entry = next;
+        g_gone_ms = 0;
+    } else if (g_room.lobby[0]) {
+        g_gone_ms = next.ms;
     }
     int changed = strcmp(next.lobby, g_room.lobby) || next.ussid != g_room.ussid || next.n != g_room.n ||
                   memcmp(next.ussids, g_room.ussids, sizeof next.ussids);
@@ -148,6 +164,14 @@ void crumb_room(const char *lobby, uint32_t ussid, const uint32_t *ussids, int n
               crumb_room_host(&next), next.n, crumb_room_list(&next, list, sizeof list));
     else
         crumb("room: left");
+}
+
+void crumb_room_reset(void) {
+    crumb_room(NULL, 0, NULL, 0, 0);
+    plat_lock(&g_room_lock);
+    memset(&g_entry, 0, sizeof g_entry);
+    g_gone_ms = 0;
+    plat_unlock(&g_room_lock);
 }
 
 int crumb_room_get(CrumbRoom *out) {

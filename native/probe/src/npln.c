@@ -447,7 +447,7 @@ static void ov_nifm_cancel(Cpu *c) {
     crumb_state("mesh", "%s", "");
     plat_xchg(&g_mesh_role, 0);
     crumb_peers_reset();
-    crumb_room(NULL, 0, NULL, 0, 0);
+    crumb_room_reset();
     voice_offline();
     roster_left();   // Previous races: the launcher closes the session's lobbies (rosterhook.h)
     plat_xchg(&g_online_now, 0);
@@ -1988,10 +1988,16 @@ static void profile_dispatch(Cpu *c) {
         memcpy(after, seq + A.seq_phase, sizeof after);
         // The first value also counts the frames a wait lasts (327/2 -> 328/2 -> ...): those steps are only counted,
         // so the log (and a diag report's last 40 breadcrumbs) keeps what led to the wait, not the wait itself.
-        static uint32_t quiet[2];
+        // A run is one sequence object stepping on from where the last call left it: anything else (a new object, a
+        // value set between calls) starts the count again, so a new wait always shows its first steps.
+        static uint32_t quiet[2], last[2][2];
+        static const uint8_t *last_seq[2];
         int w = target == A.seq_wait ? 0 : 1;
+        if (seq != last_seq[w] || memcmp(seq_before, last[w], sizeof seq_before)) quiet[w] = 0;
+        last_seq[w] = seq;
+        memcpy(last[w], after, sizeof after);
         if (after[1] == seq_before[1] && after[0] == seq_before[0] + 1) {
-            if (++quiet[w] == 1 || quiet[w] % 1000 == 0)   // its start, then about every 16 s while it lasts
+            if (++quiet[w] <= 3 || quiet[w] % 1000 == 0)   // its first steps, then about every 16 s while it lasts
                 mlog("Matchmake %s phase=%u/%u -> %u/%u (counting by one: %u so far)", w ? "start" : "wait",
                      seq_before[0], seq_before[1], after[0], after[1], quiet[w]);
         } else if (memcmp(seq_before, after, sizeof after)) {

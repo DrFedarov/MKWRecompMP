@@ -52,7 +52,7 @@ void crumb_peers_reset(void);   // the player left online
 // through this process in the clear: it is known only when something that talks to the server says it (the seat
 // reply's optional "room" object, seat.c). Until then the record has "?" and the player's uid (state "uid"), which
 // with the UTC time finds the line.
-enum { CRUMB_ROOM_MAX = 24 };
+enum { CRUMB_ROOM_MAX = 24, CRUMB_ROOM_GONE_MS = 60000 };
 typedef struct {
     char lobby[40];                  // the lobby's UUID as the server prints it; "" = in no room
     uint32_t ussid;                  // this player's
@@ -60,12 +60,18 @@ typedef struct {
     uint32_t ussids[CRUMB_ROOM_MAX]; // ascending, as the seat server sends them: the first is the mesh host
     uint64_t ms;                     // plat_ms() when it was last told
     uint64_t at;                     // when the lobby reported it, ms since 1970 (the seat server's "at"); 0 = not said
-    uint64_t since;                  // plat_ms() when this player was first told this lobby (kept while it stays)
-    int entered_n;                   // ussids in the room then: 1 = this player was alone (its game makes the mesh)
+    // When this player was first told this lobby, and the room then. Kept while the lobby stays, and across replies
+    // without a room shorter than CRUMB_ROOM_GONE_MS (the seat drops a room it has not heard of in 60 s). The seat
+    // tells the room up to ~30 s late (the lobby's roster sync, then the keepalive): both lag the real entry.
+    uint64_t since;                  // plat_ms() then
+    int entered_n;                   // ussids in the room then (0: the reply had no list)
+    uint32_t entered_first;          // the first of them then (the mesh host)
 } CrumbRoom;
-// The room now (lobby NULL or "": left), with the lobby's "at" (0 when the reply had none). A change of the room (not
-// of "at" alone) is also an event: "room: lobby=... ussid=... host=... players=...".
+// The room now (lobby NULL or "": the reply had none), with the lobby's "at" (0 when the reply had none). A change of
+// the room (not of "at" alone) is also an event: "room: lobby=... ussid=... host=... players=...".
 void crumb_room(const char *lobby, uint32_t ussid, const uint32_t *ussids, int n, uint64_t at);
+// The player left online: no room, and the next one is a new entry even in the same lobby.
+void crumb_room_reset(void);
 // 1 and the room when one is known. The host is the first ussid: crumb_room_host says whether that is this player.
 int crumb_room_get(CrumbRoom *out);
 int crumb_room_host(const CrumbRoom *room);

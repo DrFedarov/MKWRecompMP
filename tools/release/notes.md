@@ -1,3 +1,14 @@
+**MKWRecompMP 2.1.5**: communication-error reports tell the server more.
+
+**Playing online**
+
+- **Clearer error reports.** The first reports from 2.1.4 left out how you came into the lobby and when. The events just before a wait for a match were also lost under the wait itself. Now the report includes all three, so we can tell the causes of lobby drops apart sooner. Nothing else changes, and nothing more about you is sent.
+
+**Updating**
+
+- **Not required.** 2.1.4 keeps playing online, in the same lobbies. Updating helps us find what drops lobbies. **PS5 players**: make the game again with the new `MKWRecompMP-PS5-Setup` from this release.
+
+---
 **MKWRecompMP 2.1.4**: when the game shows a communication error online, the server learns why.
 
 **Playing online**

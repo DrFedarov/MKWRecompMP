@@ -266,7 +266,9 @@ static const char *report_of(const DiagError *e) {
         c.room_age_s = e->at_ms >= room.since ? (double)(e->at_ms - room.since) / 1000.0 : 0;
         // Seat-server joins never pass through the JoinRandomSessionJob steps npln.c watches for "mesh": the room the
         // seat first told says it instead (alone in it: this game made the mesh; else it joined one already there).
-        if (!mesh[0]) c.mesh = room.entered_n <= 1 ? "created" : "joined";
+        // A guess: the seat tells the room late (breadcrumbs.h), so a creator joined quickly by others reads "joined".
+        if (!mesh[0] && room.entered_n == 1 && room.entered_first == room.ussid) c.mesh = "created";
+        else if (!mesh[0] && room.entered_n > 1) c.mesh = "joined";
     }
     uint64_t match_ms = roster_match_ms();
     c.match_seq = roster_match_seq(NULL);

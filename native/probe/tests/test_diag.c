@@ -136,10 +136,23 @@ static void room_entry(void) {
     plat_sleep_ms(20);
     crumb_room("lobby-a", 7, three, 3, 0);   // others came: still the room this player made
     assert(crumb_room_get(&r) && r.n == 3 && r.entered_n == 1 && r.since == since && r.ms > since);
+    assert(r.entered_first == 7);
     crumb_room("lobby-b", 7, four, 4, 0);    // moved into a room already there
-    assert(crumb_room_get(&r) && r.entered_n == 4 && r.since == r.ms && r.since > since);
-    crumb_room(NULL, 0, NULL, 0, 0);
+    assert(crumb_room_get(&r) && r.entered_n == 4 && r.entered_first == 2 && r.since == r.ms && r.since > since);
+    since = r.since;
+    crumb_room(NULL, 0, NULL, 0, 0);         // a reply without the room (the seat dropped a stale one)...
     assert(!crumb_room_get(&r) && r.since == 0 && r.entered_n == 0);
+    plat_sleep_ms(20);
+    crumb_room("lobby-b", 7, three, 3, 0);   // ...and it is back: the same entry
+    assert(crumb_room_get(&r) && r.since == since && r.entered_n == 4 && r.entered_first == 2);
+    crumb_room_reset();                      // left online: the same lobby later is a new entry
+    plat_sleep_ms(20);
+    crumb_room("lobby-b", 7, three, 3, 0);
+    assert(crumb_room_get(&r) && r.since > since && r.entered_n == 3 && r.entered_first == 3);
+    crumb_room("lobby-c", 7, NULL, 0, 0);    // a room without its list: size unknown
+    assert(crumb_room_get(&r) && r.entered_n == 0 && r.entered_first == 0);
+    crumb_room_reset();
+    assert(!crumb_room_get(&r));
 }
 
 int main(void) {
