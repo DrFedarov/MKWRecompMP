@@ -2,7 +2,9 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
-## Unreleased
+## 2.1.6 — 2026-12-29
+
+Not required: servers keep `min_mod_version = "2.1.4"`. Reviewed adversarially four times before release.
 
 - **A lost mesh is reported too** (`diag.c`, kind `mesh_lost`). On 2026-12-29 at 22:28:31 UTC, 14 members of one lobby lost their streams in the same second, and none of their games posted a communication error, so 2.1.5 sent no report for any of them.
   - Now the report goes when the mesh stops answering a game that is still sending to it.
@@ -19,7 +21,8 @@ What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP
     - The extra delay comes from the whole wall clock, scrambled.
     - Otherwise it goes on the first free error minute within 5 minutes, or is dropped. A send that gets no answer is tried again a minute later, never put in `mkwmp-diag.txt`, so it can't push out a waiting error report.
     - At most one every 10 minutes. It is never counted in `suppressed`.
-  - Not proven live: whether the game keeps sending after a mesh dies, which this needs, is unknown. A game that leaves the mesh on its own without an error, which may be what happened on 12-29, is still not reported.
+    - Once sent, it uses the player's minute: a communication error posted in the next 61 s (about 80 to 170 s after the last packet in) is only counted in `suppressed`. The server takes one report a minute per player for both kinds.
+  - Not proven live: whether the game keeps sending after a mesh dies, which this needs, is unknown. A likely false positive: in a room of 2, or when every other member vanishes at once without a goodbye (a crash, a closed game), this game may keep sending for more than 15 s, depending on Pia's station timeout, which isn't measured. Room size and the server's leaves tell those apart. A game that leaves the mesh on its own without an error, which may be what happened on 12-29, is still not reported.
 - `online` breadcrumb state: set to 1 again when going back online after leaving. Before, it stayed 0 until the game restarted.
 - The report worker looks once a second, not every 5 s.
 

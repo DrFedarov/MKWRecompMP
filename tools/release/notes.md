@@ -1,3 +1,15 @@
+**MKWRecompMP 2.1.6**: the server also learns when a lobby's connection dies without an error.
+
+**Playing online**
+
+- **Lost connections are reported too.** Sometimes a whole lobby drops without the game ever showing a communication error, so nothing reached the server. Now, when the other players stop answering while your game is still connected, the mod sends a short report like the error ones. It goes about a minute later, and only if no error came in between. That helps us find out why lobbies drop.
+- **Nothing that names anyone.** As before: no name, account or player ids, or IP addresses. At most one of these every 10 minutes, and it never takes the place of an error report.
+
+**Updating**
+
+- **Not required.** 2.1.4 and 2.1.5 keep playing online, in the same lobbies. Updating helps us find what drops lobbies. **PS5 players**: make the game again with the new `MKWRecompMP-PS5-Setup` from this release.
+
+---
 **MKWRecompMP 2.1.5**: communication-error reports tell the server more.
 
 **Playing online**
