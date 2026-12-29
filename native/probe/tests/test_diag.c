@@ -33,7 +33,7 @@ static void cut_name(void) {
 
 static void report(void) {
     static SeatApiDiag d;
-    DiagError e = {0x9b928162u, {0x35ce38, 0x20d43dc, 0x1000, 0, 0, 0}, 3, 100000, 1767032063000LL};
+    DiagError e = {NULL, 0x9b928162u, {0x35ce38, 0x20d43dc, 0x1000, 0, 0, 0}, 3, 100000, 1767032063000LL};
     DiagContext c = {"1.9.0", "2.1.4", "pc", "created", "9836b38d-1234-5678-9abc-def012345678", 1, 4.5, 28.4, 7, 13, 14, 2};
     CrumbEvent ev[4] = {
         {72000, 1, "seat: joined as Rafa: seated with a ticket"},
@@ -87,6 +87,30 @@ static void report(void) {
     json = diag_build(&d, &e, &c, many, CRUMB_EVENTS, "rafa");
     assert(json && strlen(json) <= SEATAPI_DIAG_MAX);
     assert(!HAS(json, "event 023") && HAS(json, "event 024") && HAS(json, "event 063"));
+
+    // a lost mesh: its own kind, no error id and no frames, the same context and breadcrumbs
+    DiagError lost = {"mesh_lost", 0, {0x1234, 0, 0, 0, 0, 0}, 1, 100000, 1767032063000LL};
+    json = diag_build(&d, &lost, &c, ev, 4, "rafa");
+    assert(json && HAS(json, "\"kind\":\"mesh_lost\"") && HAS(json, "\"error\":null") && HAS(json, "\"frames\":[]"));
+    assert(HAS(json, "\"lobby\":\"9836b38d\"") && HAS(json, "\"peers60s\":14") && HAS(json, "-0.5s room"));
+}
+
+// When a silent mesh is reported: once, only while online in a room of two or more, never right after an error.
+static void mesh_step(void) {
+    DiagMesh m = {0};
+    assert(!diag_mesh_step(&m, 1, 1, 0, 1000, 0));        // alone, nothing heard: not armed
+    assert(!diag_mesh_step(&m, 1, 1, 3, 2000, 0));        // alone in the room, packets: still not armed
+    assert(!diag_mesh_step(&m, 1, 0, 3, 3000, 0) && !m.armed);   // no room told yet
+    assert(!diag_mesh_step(&m, 1, 5, 3, 4000, 0) && m.armed);    // a room of 5, packets: armed
+    assert(diag_mesh_step(&m, 1, 5, 0, 5000, 0));         // silent: reported...
+    assert(!diag_mesh_step(&m, 1, 5, 0, 6000, 0));        // ...once
+    assert(!diag_mesh_step(&m, 1, 5, 2, 7000, 0) && m.armed);    // packets again: armed again
+    assert(!diag_mesh_step(&m, 1, 5, 0, 70000, 20000));   // an error 50 s before: that report covers it
+    assert(!diag_mesh_step(&m, 1, 5, 4, 71000, 20000) && m.armed);
+    assert(diag_mesh_step(&m, 1, 5, 0, 81000, 20000));    // 61 s after the error: its own report
+    assert(!diag_mesh_step(&m, 1, 5, 4, 82000, 0) && m.armed);
+    assert(!diag_mesh_step(&m, 0, 5, 0, 83000, 0) && !m.armed);  // left online: not a lost mesh
+    assert(!diag_mesh_step(&m, 1, 5, 0, 84000, 0));
 }
 
 static void outcome(void) {
@@ -161,6 +185,7 @@ int main(void) {
     outcome();
     queue();
     room_entry();
+    mesh_step();
     puts("diag: ok");
     return 0;
 }

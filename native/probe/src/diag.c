@@ -94,14 +94,15 @@ const char *diag_build(SeatApiDiag *d, const DiagError *e, const DiagContext *c,
                        const char *own_name) {
     char id[16], frames[DIAG_FRAMES][24];
     const char *fp[DIAG_FRAMES];
+    int comm = !e->kind || !strcmp(e->kind, "comm_error");
     snprintf(id, sizeof id, "%#010x", e->id);
-    int nf = e->nframes < 0 ? 0 : e->nframes > DIAG_FRAMES ? DIAG_FRAMES : e->nframes;
+    int nf = !comm || e->nframes < 0 ? 0 : e->nframes > DIAG_FRAMES ? DIAG_FRAMES : e->nframes;
     for (int i = 0; i < nf; i++) {
         snprintf(frames[i], sizeof frames[i], "main+%#llx", (unsigned long long)e->frames[i]);
         fp[i] = frames[i];
     }
-    seatapi_diag_begin(d, "comm_error");
-    seatapi_diag_str(d, "error", id);
+    seatapi_diag_begin(d, comm ? "comm_error" : e->kind);
+    seatapi_diag_str(d, "error", comm ? id : NULL);
     seatapi_diag_strs(d, "frames", fp, nf);
     seatapi_diag_str(d, "game", c->game && *c->game ? c->game : NULL);
     seatapi_diag_str(d, "mod", c->mod && *c->mod ? c->mod : NULL);
@@ -138,6 +139,20 @@ const char *diag_build(SeatApiDiag *d, const DiagError *e, const DiagContext *c,
     }
     seatapi_diag_log(d, lp, n);
     return seatapi_diag_end(d);
+}
+
+int diag_mesh_step(DiagMesh *m, int online, int room_n, int peers_5s, uint64_t now_ms, uint64_t last_error_ms) {
+    if (!online) {   // left online: its own path, not a lost mesh
+        m->armed = 0;
+        return 0;
+    }
+    if (peers_5s > 0) {
+        if (room_n >= 2) m->armed = 1;
+        return 0;
+    }
+    if (!m->armed) return 0;
+    m->armed = 0;
+    return !(last_error_ms && now_ms - last_error_ms < DIAG_MESH_QUIET_MS);
 }
 
 int diag_outcome(int status, const char *code) {
@@ -184,7 +199,8 @@ int diag_queue_pop(char *q, char *out, size_t cap) {
 
 static volatile int32_t g_slot;            // 0 free, 1 being written (the game's thread), 2 ready for the worker
 static DiagError g_err;
-static volatile int32_t g_suppressed;      // errors not reported since the last report
+static volatile int32_t g_suppressed;      // errors (and lost meshes) not reported since the last report
+static volatile uint64_t g_last_error_ms;  // plat_ms() of the last communication error posted (0: none)
 static volatile int32_t g_seated;          // a seat was had since the last session-less answer
 static volatile int32_t g_started;
 static PlatEvent *g_wake;
@@ -281,29 +297,49 @@ static const char *report_of(const DiagError *e) {
     return json;
 }
 
+// The report of e now, or counted when the minute is used. 1 when one was built (the loop starts again).
+static int report_now(const DiagError *e, int spaced, uint64_t now, uint64_t *last_send) {
+    if (!spaced) {
+        plat_inc(&g_suppressed);   // the minute is used: counted in the next report
+        return 0;
+    }
+    const char *r = report_of(e);
+    if (!r) return 0;
+    int what = send_one(r);
+    if (what != DIAG_KEEP || plat_load(&g_seated)) *last_send = now;
+    if (what == DIAG_KEEP && diag_queue_add(g_queue, sizeof g_queue, r)) queue_save();
+    if (what == DIAG_SENT) {
+        if (e->kind) mkwmp_log("diag: %s reported", e->kind);
+        else mkwmp_log("diag: %#x reported", e->id);
+    }
+    return 1;
+}
+
 static void worker(void *unused) {
     (void)unused;
     uint64_t last_send = 0;   // plat_ms() of the last report that reached a server (0: none yet)
     static char json[SEATAPI_DIAG_MAX + 1];
+    DiagMesh mesh = {0};
     for (;;) {
-        plat_event_wait(g_wake, 5000);
+        plat_event_wait(g_wake, 1000);   // a second: the mesh is looked at that often (diag_mesh_step)
         uint64_t now = plat_ms();
         int spaced = !last_send || now - last_send >= DIAG_SPACING_MS;
         if (plat_load(&g_slot) == 2) {
             DiagError e = g_err;
             plat_store(&g_slot, 0);
-            if (!spaced) {
-                plat_inc(&g_suppressed);   // the minute is used: counted in the next report
-            } else {
-                const char *r = report_of(&e);
-                if (r) {
-                    int what = send_one(r);
-                    if (what != DIAG_KEEP || plat_load(&g_seated)) last_send = now;
-                    if (what == DIAG_KEEP && diag_queue_add(g_queue, sizeof g_queue, r)) queue_save();
-                    if (what == DIAG_SENT) mkwmp_log("diag: %#x reported", e.id);
-                }
-                continue;
-            }
+            if (report_now(&e, spaced, now, &last_send)) continue;
+        }
+        char online[CRUMB_VALUE];
+        CrumbRoom room;
+        int room_n = crumb_room_get(&room) ? room.n : 0;
+        if (diag_mesh_step(&mesh, !strcmp(state_of("online", online, sizeof online), "1"), room_n, crumb_peer_count(5000),
+                           now, plat_load(&g_last_error_ms))) {
+            DiagError e = {"mesh_lost", 0, {0}, 0, now, 0};
+            int64_t t[2];
+            plat_realtime(t);
+            e.at_unix_ms = t[0] * 1000 + t[1] / 1000000;
+            mkwmp_event("diag: the mesh went silent (no Pia packet for 5 s) with no communication error");
+            if (report_now(&e, spaced, now, &last_send)) continue;
         }
         // a waiting report, once a seat is had and the minute allows
         if (g_queue[0] && spaced && plat_load(&g_seated) && diag_queue_pop(g_queue, json, sizeof json)) {
@@ -335,10 +371,12 @@ void diag_start(void) {
 
 void diag_comm_error(uint32_t id, const uint64_t *frames, int nframes) {
     if (!plat_load(&g_started) || !g_wake) return;
+    plat_store(&g_last_error_ms, plat_ms());   // a mesh lost right after it is this error's, not a report of its own
     if (plat_cas(&g_slot, 1, 0) != 0) {   // one not taken yet: this one is counted
         plat_inc(&g_suppressed);
         return;
     }
+    g_err.kind = NULL;
     g_err.id = id;
     g_err.nframes = nframes < 0 ? 0 : nframes > DIAG_FRAMES ? DIAG_FRAMES : nframes;
     for (int i = 0; i < g_err.nframes; i++) g_err.frames[i] = frames[i];

@@ -14,6 +14,7 @@
 //   - At most one report a minute (the server's own limit, per gamertag): errors in between are counted and the count
 //     goes in the next report. Without a seat, or on a failed send, the report waits in mkwmp-diag.txt (kept across
 //     launches, at most DIAG_QUEUE_MAX reports) and is sent after the next seat.
+//   - A mesh that goes silent with no communication error is reported too (kind "mesh_lost", diag_mesh_step).
 //   - MKWMP_NO_DIAG=1 turns it off.
 #ifndef MKWMP_DIAG_H
 #define MKWMP_DIAG_H
@@ -26,8 +27,9 @@
 
 enum { DIAG_FRAMES = 6, DIAG_QUEUE_MAX = 5, DIAG_LOG_LINES = 40, DIAG_SPACING_MS = 61000 };
 
-// One error as the hook saw it.
+// One error as the hook saw it, or a mesh that went silent (kind "mesh_lost": no id, no frames).
 typedef struct {
+    const char *kind;               // NULL: "comm_error"
     uint32_t id;
     uint64_t frames[DIAG_FRAMES];   // main offsets: the caller of the post, then the return addresses above it
     int nframes;
@@ -54,6 +56,18 @@ const char *diag_build(SeatApiDiag *d, const DiagError *e, const DiagContext *c,
                        const char *own_name);
 // s with every occurrence of name (any case) as <me>, into out.
 void diag_cut_name(const char *s, const char *name, char *out, size_t cap);
+
+// A mesh lost without an error: whole lobbies have dropped with no communication error posted on any member (2026-12-29,
+// 14 members at once), so the error hook alone never sees them. Once a second the worker asks diag_mesh_step: armed while
+// online in a room of 2 or more with Pia packets in the last 5 s; it fires once, when no Pia packet came for 5 s while
+// still online and no communication error was posted in the last DIAG_MESH_QUIET_MS (that one has its own report).
+// Re-armed when packets come again. A player who leaves a lobby for a new search while staying online fires it too:
+// the server tells those apart by its own leave reason ("new search").
+enum { DIAG_MESH_QUIET_MS = 60000 };
+typedef struct {
+    int armed;
+} DiagMesh;
+int diag_mesh_step(DiagMesh *m, int online, int room_n, int peers_5s, uint64_t now_ms, uint64_t last_error_ms);
 
 // What to do with a report after the seat answered status (and its code: "SESSION_NOT_FOUND", "HTTP_404"...).
 enum { DIAG_SENT, DIAG_KEEP, DIAG_DROP };

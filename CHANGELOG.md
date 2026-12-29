@@ -2,6 +2,15 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
+## Unreleased
+
+- **A lost mesh is reported too** (`diag.c`, kind `mesh_lost`). On 2026-12-29 at 22:28:31 UTC, 14 members of one lobby lost their streams in the same second, and none of their games posted a communication error, so 2.1.5 sent no report for any of them.
+  - Now the report goes when no Pia packet has come for 5 s, while still online, in a room the seat told with 2 or more players, with packets heard before. It has the same context and last 40 breadcrumbs as an error report, with no error id or frames.
+  - Once per silence. Not within a minute of a communication error, whose own report covers it. Not on leaving online.
+  - A player who leaves a lobby for a new search while staying online is reported too. The server tells those apart by its own leave reason.
+  - It shares the one-a-minute limit and the waiting queue with error reports.
+- The report worker looks once a second, not every 5 s.
+
 ## 2.1.5 — 2026-12-29
 
 Not required: servers keep `min_mod_version = "2.1.4"`.
