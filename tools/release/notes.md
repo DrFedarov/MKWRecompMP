@@ -1,3 +1,15 @@
+**MKWRecompMP 2.1.4**: when the game shows a communication error online, the server learns why.
+
+**Playing online**
+
+- **Communication errors reach the server.** When the game shows one online, the mod sends the server what it saw: the error's code, where in the game it came from, and the last online events (seat, lobby, matchmaking). That's how we find out why a whole lobby sometimes drops at once. The server only writes it to its log.
+- **Nothing that names anyone.** Your name, account and player ids and IP addresses are cut out before it leaves your PC or PS5. At most one report a minute. Without a connection, up to 5 wait in `mkwmp-diag.txt` and go at your next sign-in.
+
+**Updating**
+
+- **This update is required to play online.** The servers ask for 2.1.4. **PS5 players**: make the game again with the new `MKWRecompMP-PS5-Setup` from this release.
+
+---
 **MKWRecompMP 2.1.3**: the Infinity Launcher shows who plays on a PS5.
 
 **Cross-play**

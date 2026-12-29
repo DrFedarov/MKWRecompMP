@@ -2,8 +2,9 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
-## Unreleased
+## 2.1.4 — 2026-12-29
 
+**Required online**: servers set `[seats] min_mod_version = "2.1.4"`, so every game reports its communication errors.
 - **Communication errors are told to the server** (`native/probe/src/diag.c`): each error the game posts online goes to the seat server, which writes it to its log beside the lobby's lines (npln 05d9521, `POST /seat/v1/sessions/{id}/diag`; kept nowhere else). Whole lobbies dropping at once (about 1 % of races and intermissions, 2026-12-26 to 12-29) left nothing on the server but the leaves, and a player's `mkwmp.log` is wiped at the next launch. A report has the error id and the game addresses that led to it, the game, mod and platform, the mesh role, the room as the seat last told it (lobby, host), the seconds since this game's referee request (`raceSecs`), how many Pia peers it heard lately, and the last 40 breadcrumbs. No uid, account id, name or address: the mod cuts them out, and the server cuts addresses again. At most one a minute; errors in between are counted in the next one. Without a seat the report waits in `mkwmp-diag.txt` (at most 5) for the next one. `MKWMP_NO_DIAG=1` turns it off. A server before npln 05d9521 answers 404 and the report is dropped.
 - **The server is npln 05d9521** (npln-protocol c5b5eb2): the seat takes those reports, rate-limited to one a minute per player and 30 a minute in all.
 
