@@ -606,6 +606,15 @@ static int voice_devices(const char *json, char *buf, size_t cap, const char **b
     return reply(buf, cap, body, 204, "");
 }
 
+// A communication error's report (diag.h), relayed to the seat with this seat's session: the seat's status, and its
+// code ({"code":"SESSION_NOT_FOUND"} when there is no seat now: the mod keeps the report for the next one).
+static int diag(const char *json, char *buf, size_t cap, const char **body) {
+    if (!json || !*json) return reply(buf, cap, body, 400, "{\"code\":\"DATA_INVALID\"}");
+    if (!g_sid[0]) return reply(buf, cap, body, 404, "{\"code\":\"SESSION_NOT_FOUND\"}");
+    SeatApiResult r = seatapi_diag_send(C.server, g_sid, g_skey, json);
+    return reply(buf, cap, body, r.status, "{\"code\":\"%s\"}", clean(r.code));
+}
+
 int seatd_request(const char *method, const char *path, const char *json, char *buf, size_t cap, const char **body) {
     if (!cap) return 0;
     buf[0] = 0;
@@ -618,6 +627,7 @@ int seatd_request(const char *method, const char *path, const char *json, char *
     else if (!strcmp(path, "/local/v1/voice") && !strcmp(method, "GET")) st = voice_get(buf, cap, body);
     else if (!strcmp(path, "/local/v1/voice/mute")) st = voice_mute(json, buf, cap, body);
     else if (!strcmp(path, "/local/v1/voice/devices")) st = voice_devices(json, buf, cap, body);
+    else if (!strcmp(path, "/local/v1/diag") && !strcmp(method, "POST")) st = diag(json, buf, cap, body);
     else st = reply(buf, cap, body, 404, "{}");   // /local/v1/room is gone: the runtime's number pad asks
     plat_unlock(&g_lock);
     return st;

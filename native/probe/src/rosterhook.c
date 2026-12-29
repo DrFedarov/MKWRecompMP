@@ -152,6 +152,7 @@ static volatile int32_t g_match;   // a match started: g_match_key is to be sent
 static PlatLock g_match_lock = PLAT_LOCK_INIT;
 static char g_match_key[ROSTER_KEY_CAP], g_last_key[ROSTER_KEY_CAP];
 static uint32_t g_match_seq;       // under g_match_lock: counts fresh match keys
+static volatile uint64_t g_match_ms;   // plat_ms() of the last fresh match key (diag.h's raceSecs)
 // The last roster read, for roster_rows (the cheat checks name their race players with it)
 static PlatLock g_pub_lock = PLAT_LOCK_INIT;
 static Roster g_pub;
@@ -182,6 +183,8 @@ uint32_t roster_match_seq(char key[ROSTER_KEY_CAP]) {
     plat_unlock(&g_match_lock);
     return seq;
 }
+
+uint64_t roster_match_ms(void) { return plat_load(&g_match_ms); }
 
 // The online context the game itself would use: its getter's two globals (LOBBY-ROSTER-1.8.0.md §3). 0: none.
 static uint64_t context(const struct game_addrs *a, Seen *s) {
@@ -276,6 +279,7 @@ static void match_sent(const struct game_addrs *a, uint64_t node) {
         memcpy(g_last_key, key, sizeof key);
         memcpy(g_match_key, key, sizeof key);
         g_match_seq++;
+        plat_store(&g_match_ms, plat_ms());
         plat_store(&g_match, 1);
     }
     plat_unlock(&g_match_lock);

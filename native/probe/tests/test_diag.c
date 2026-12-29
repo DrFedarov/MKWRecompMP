@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
+// Communication errors told to the server (diag.h), the pure part: what a report holds and what is cut out of it (the
+// player's name, account ids, uids, addresses), what an answer means, the queue of reports that wait for a seat.
+//
+//   $zig = "C:\Users\alcmo\tools\zig-x86_64-windows-0.15.2\zig.exe"; $s = "native\probe\src"; $n = "npln\mod-core\src"
+//   & $zig cc -target x86_64-windows-gnu -O1 -Wall -Wextra -Werror -DDIAG_PURE -I$s -I$n -o scratch\test_diag.exe `
+//       native\probe\tests\test_diag.c $s\diag.c $n\seatapi.c $n\plat_win.c $n\plat_http_win.c -lwinhttp -lcrypt32
+//   scratch\test_diag.exe
+#undef NDEBUG
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "diag.h"
+
+#define HAS(json, s) (strstr((json), (s)) != NULL)
+
+static void cut_name(void) {
+    char out[128];
+    diag_cut_name("seat: joined as Rafa: seated with a ticket", "rafa", out, sizeof out);
+    assert(!strcmp(out, "seat: joined as <me>: seated with a ticket"));
+    diag_cut_name("RAFA and rafa", "Rafa", out, sizeof out);
+    assert(!strcmp(out, "<me> and <me>"));
+    diag_cut_name("a b c", "a", out, sizeof out);   // a one-letter name is left: it would cut every such letter
+    assert(!strcmp(out, "a b c"));
+    diag_cut_name("nothing here", NULL, out, sizeof out);
+    assert(!strcmp(out, "nothing here"));
+    diag_cut_name("Rafa Rafa Rafa", "Rafa", out, 8);   // cut short, still terminated
+    assert(strlen(out) == 7);
+}
+
+static void report(void) {
+    static SeatApiDiag d;
+    DiagError e = {0x9b928162u, {0x35ce38, 0x20d43dc, 0x1000, 0, 0, 0}, 3, 100000, 1767032063000LL};
+    DiagContext c = {"1.9.0", "2.1.4", "pc", "created", "9836b38d-1234-5678-9abc-def012345678", 1, 4.5, 28.4, 7, 13, 14, 2};
+    CrumbEvent ev[4] = {
+        {72000, 1, "seat: joined as Rafa: seated with a ticket"},
+        {80000, 1, "plugin: mkwmp: account id 0xfdce68175e65999"},
+        {90000, 1, "Pia UDP send 51257 -> 189.124.13.171:1753 (93 bytes)"},
+        {99500, 1, "room: uid 0fa1b2c3-d4e5-f607-1829-3a4b5c6d7e8f left; error at main+0x243df40"},
+    };
+    const char *json = diag_build(&d, &e, &c, ev, 4, "rafa");
+    assert(json);
+    assert(HAS(json, "\"kind\":\"comm_error\""));
+    assert(HAS(json, "\"error\":\"0x9b928162\""));
+    assert(HAS(json, "\"frames\":[\"main+0x35ce38\",\"main+0x20d43dc\",\"main+0x1000\"]"));
+    assert(HAS(json, "\"game\":\"1.9.0\"") && HAS(json, "\"mod\":\"2.1.4\"") && HAS(json, "\"platform\":\"pc\""));
+    assert(HAS(json, "\"mesh\":\"created\""));
+    assert(HAS(json, "\"lobby\":\"9836b38d\"") && !HAS(json, "9836b38d-"));   // the first 8, as the server's lines
+    assert(HAS(json, "\"isHost\":true"));
+    assert(HAS(json, "\"raceSecs\":28.4"));
+    assert(HAS(json, "\"matchSeq\":7") && HAS(json, "\"peers5s\":13") && HAS(json, "\"peers60s\":14"));
+    assert(HAS(json, "\"suppressed\":2"));
+    assert(HAS(json, "\"at\":1767032063000"));
+    // the breadcrumbs: ages back from the error, oldest first; nothing that names a player, no address
+    assert(HAS(json, "\"-28.0s seat: joined as <me>: seated with a ticket\""));
+    assert(HAS(json, "account id <id>") && !HAS(json, "fdce68175e65999"));
+    assert(!HAS(json, "189.124") && !HAS(json, "1753"));
+    assert(HAS(json, "uid <uid> left") && !HAS(json, "0fa1b2c3"));
+    assert(HAS(json, "main+0x243df40"));   // a main offset is no id
+    assert(!HAS(json, "Rafa") && !HAS(json, "rafa"));
+    char *log = strstr(json, "\"log\":[");
+    assert(log && strstr(log, "-0.5s room"));
+    assert(json[strlen(json) - 1] == '}');
+
+    // nothing known: null, never a made-up value
+    DiagContext none = {"", "dev", "ps5", "", "", -1, -1, -1, 0, 0, 0, 0};
+    e.nframes = 0;
+    json = diag_build(&d, &e, &none, NULL, 0, NULL);
+    assert(json);
+    assert(HAS(json, "\"game\":null") && HAS(json, "\"mesh\":null") && HAS(json, "\"lobby\":null"));
+    assert(HAS(json, "\"isHost\":null") && HAS(json, "\"raceSecs\":null") && HAS(json, "\"roomAgeSecs\":null"));
+    assert(HAS(json, "\"frames\":[]"));
+
+    // a full ring: the newest DIAG_LOG_LINES, and the report still fits the server's limit
+    static CrumbEvent many[CRUMB_EVENTS];
+    for (int i = 0; i < CRUMB_EVENTS; i++) {
+        many[i].ms = 1000 + (uint64_t)i;
+        memset(many[i].text, 'a' + i % 26, CRUMB_TEXT - 1);
+        many[i].text[CRUMB_TEXT - 1] = 0;
+        snprintf(many[i].text, 12, "event %03d", i);
+        many[i].text[9] = ' ';
+    }
+    e.at_ms = 2000;
+    json = diag_build(&d, &e, &c, many, CRUMB_EVENTS, "rafa");
+    assert(json && strlen(json) <= SEATAPI_DIAG_MAX);
+    assert(!HAS(json, "event 023") && HAS(json, "event 024") && HAS(json, "event 063"));
+}
+
+static void outcome(void) {
+    assert(diag_outcome(204, "") == DIAG_SENT);
+    assert(diag_outcome(404, "SESSION_NOT_FOUND") == DIAG_KEEP);   // no seat now: for the next one
+    assert(diag_outcome(404, "HTTP_404") == DIAG_DROP);            // a server without the route
+    assert(diag_outcome(404, "") == DIAG_DROP);                    // the old MKWMP launcher: no such route
+    assert(diag_outcome(0, "") == DIAG_KEEP);                      // no answer
+    assert(diag_outcome(503, "") == DIAG_KEEP);
+    assert(diag_outcome(429, "RATE_LIMITED") == DIAG_DROP);        // counted in the next one instead
+    assert(diag_outcome(400, "DATA_INVALID") == DIAG_DROP);
+    assert(diag_outcome(413, "") == DIAG_DROP);
+    assert(diag_outcome(415, "HTTP_415") == DIAG_DROP);
+}
+
+static void queue(void) {
+    char q[256] = "", out[64];
+    assert(diag_queue_count(q) == 0);
+    assert(!diag_queue_pop(q, out, sizeof out));
+    assert(!diag_queue_add(q, sizeof q, ""));
+    assert(!diag_queue_add(q, sizeof q, "{\"a\":1}\n{\"b\":2}"));   // one report a line
+    for (int i = 0; i < DIAG_QUEUE_MAX + 2; i++) {
+        char j[32];
+        snprintf(j, sizeof j, "{\"n\":%d}", i);
+        assert(diag_queue_add(q, sizeof q, j));
+    }
+    assert(diag_queue_count(q) == DIAG_QUEUE_MAX);   // the oldest went
+    assert(diag_queue_pop(q, out, sizeof out) && !strcmp(out, "{\"n\":2}"));
+    assert(diag_queue_count(q) == DIAG_QUEUE_MAX - 1);
+    // what does not fit the buffer pushes the oldest out
+    char small[40] = "";
+    assert(diag_queue_add(small, sizeof small, "{\"x\":\"aaaaaaaaaaaa\"}"));
+    assert(diag_queue_add(small, sizeof small, "{\"y\":\"bbbbbbbbbbbb\"}"));
+    assert(diag_queue_count(small) == 1 && !strcmp(small, "{\"y\":\"bbbbbbbbbbbb\"}\n"));
+    // a report too long for out is dropped, not left to block the queue
+    char tiny[4];
+    assert(!diag_queue_pop(small, tiny, sizeof tiny) && diag_queue_count(small) == 0);
+}
+
+int main(void) {
+    cut_name();
+    report();
+    outcome();
+    queue();
+    puts("diag: ok");
+    return 0;
+}

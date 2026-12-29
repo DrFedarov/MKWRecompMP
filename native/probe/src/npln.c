@@ -33,6 +33,7 @@
 #include "probe.h"
 #include "uuid5.h"
 #include "voice.h"
+#include "diag.h"
 
 #include "plat_net.h"
 #include <stdlib.h>
@@ -1940,6 +1941,12 @@ static void profile_dispatch(Cpu *c) {
                  id, (unsigned long long)(caller - GUEST_MAIN(0)), (unsigned long long)(lr[0] - GUEST_MAIN(0)),
                  (unsigned long long)(lr[1] - GUEST_MAIN(0)), (unsigned long long)(lr[2] - GUEST_MAIN(0)),
                  (unsigned long long)(lr[3] - GUEST_MAIN(0)), (unsigned long long)(lr[4] - GUEST_MAIN(0)));
+            // online, the server is told too (diag.h): the same id, the same addresses
+            if (probe_online()) {
+                uint64_t frames[DIAG_FRAMES] = {caller - GUEST_MAIN(0)};
+                for (int k = 0; k < DIAG_FRAMES - 1; k++) frames[k + 1] = lr[k] ? lr[k] - GUEST_MAIN(0) : 0;
+                diag_comm_error(id, frames, DIAG_FRAMES);
+            }
         }
     }
     // MKWMP_SKIP_ERROR=<hex id>: drop that one communication error, opt-in. E.g. 0x9b928162, the end-of-battle
@@ -2056,6 +2063,8 @@ static void install_profile_dispatch_trace(void) {
     struct game_addrs a = *row;
     // Previous races: the lobby's members, for the launcher (rosterhook.h; its own guards)
     roster_install(row);
+    // Communication errors told to the server (diag.h): its worker, before the error-service hook can call it
+    diag_start();
     // The cheat checks of online races (achook.h; its own guards; games 1.8.0 and 1.9.0): before the kart hooks below
     ac_install(row);
     // The race-end fallback of online races (raceend.h; its own guards; game 1.9.0)

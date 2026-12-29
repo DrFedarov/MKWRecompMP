@@ -21,6 +21,7 @@
     "src/kartrace.c",
     "src/roster.c",
     "src/rosterhook.c",
+    "src/diag.c",
     "src/anticheat.c",
     "src/achook.c",
     "src/raceend.c",

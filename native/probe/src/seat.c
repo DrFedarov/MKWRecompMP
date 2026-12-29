@@ -5,7 +5,7 @@
 #include "log.h"
 #include "notify.h"
 #include "config.h"
-
+#include "diag.h"
 
 #include "plat.h"
 #include <stdio.h>
@@ -148,6 +148,7 @@ SeatState seat_acquire(SeatReply *out, int max_wait_ms) {
             mkwmp_event("seat: seated, lobby %s, ticket %u bytes", out->lobby[0] ? out->lobby : "(config)",
                       (unsigned)strlen(out->ticket));
             if (tell(SEAT_SEATED)) notify_push(NOTIFY_SUCCESS, "Connected to MKWRecompMP: you have a seat");
+            diag_seated();   // reports that waited for a seat may go now
             return out->state;
         }
         if (out->state == SEAT_REFUSED) {

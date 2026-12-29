@@ -396,7 +396,7 @@ fn lobbies_are_isolated_and_unlimited() {
     assert_eq!(w.core.counts()["Battle24"].lobbies, 3);
     // ...and cancelling the search drops it again, ending the tracker with CANCELLED.
     w.unary(e.conn, CANCEL, Some(&e.token), &Msg::new().bytes(1, &e.ticket).0).unwrap();
-    assert!(drain(e.track.as_mut().unwrap()).contains(&Out::End { grpc_status: 1, message: None }));
+    assert!(drain(e.track.as_mut().unwrap()).contains(&Out::End { grpc_status: 1, message: None, details: None }));
     assert_eq!(w.core.counts()["Battle24"].lobbies, 2);
 }
 
@@ -1189,7 +1189,7 @@ fn a_game_claiming_another_name_is_banned_and_dropped_at_once() {
     assert!(get(&w, &ana, &ps).is_none());
     // Its streams ended, its tokens are dead, the name and the address can't sign in.
     let ended = drain(&mut bia.kus.as_mut().unwrap().1);
-    assert!(ended.iter().any(|o| matches!(o, Out::End { grpc_status: BANNED, message: Some(m) } if *m == lobby::ban_message())), "{ended:?}");
+    assert!(ended.iter().any(|o| matches!(o, Out::End { grpc_status: BANNED, message: Some(m), .. } if *m == lobby::ban_message())), "{ended:?}");
     let player = Msg::new().bytes(1, "tenants/current/users/current").bytes(2, "attrs");
     let ticket = Msg::new().msg(2, &Msg::new().bytes(2, "tenants/current/matchmakingConfigs/Battle24").msg(4, &player)).into_bytes();
     assert_eq!(w.unary(bia.conn, CREATE, Some(&bia.token), &ticket), Err(BANNED));
@@ -1534,7 +1534,7 @@ fn a_waiting_search_can_be_cancelled_or_lose_its_lobby() {
         search(&w, p, "Normal24");
     }
     w.unary(e.conn, CANCEL, Some(&e.token), &Msg::new().bytes(1, &e.ticket).0).unwrap();
-    assert!(drain(e.track.as_mut().unwrap()).contains(&Out::End { grpc_status: 1, message: None }));
+    assert!(drain(e.track.as_mut().unwrap()).contains(&Out::End { grpc_status: 1, message: None, details: None }));
     // Everyone racing leaves: the two who wait meet in a lobby of their own.
     leave(&w, &mut a);
     leave(&w, &mut b);

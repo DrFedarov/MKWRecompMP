@@ -32,6 +32,8 @@ void roster_left(void);
 int roster_rows(RosterRow *out, int max);
 // How many matches started (a fresh referee key each), and the last key (key may be NULL).
 uint32_t roster_match_seq(char key[ROSTER_KEY_CAP]);
+// plat_ms() when this game sent its last fresh referee request (its match started); 0 none yet.
+uint64_t roster_match_ms(void);
 
 // Native mode (no launcher; docs/native-ui/PHASE3-MOD-ONLINE.md section 4.7): each roster goes to sink, in the
 // process, instead of the launcher's POST /local/v1/roster, at the same pace and from the same worker thread (never
