@@ -5,7 +5,7 @@
 //
 //   $zig = "C:\Users\alcmo\tools\zig-x86_64-windows-0.15.2\zig.exe"; $s = "native\probe\src"; $n = "npln\mod-core\src"
 //   & $zig cc -target x86_64-windows-gnu -O1 -Wall -Wextra -Werror -DDIAG_PURE -I$s -I$n -o scratch\test_diag.exe `
-//       native\probe\tests\test_diag.c $s\diag.c $n\seatapi.c $n\plat_win.c $n\plat_http_win.c -lwinhttp -lcrypt32
+//       native\probe\tests\test_diag.c $s\diag.c $s\breadcrumbs.c $n\seatapi.c $n\plat_win.c $n\plat_http_win.c -lwinhttp -lcrypt32
 //   scratch\test_diag.exe
 #undef NDEBUG
 #include <assert.h>
@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "diag.h"
+#include "plat.h"
 
 #define HAS(json, s) (strstr((json), (s)) != NULL)
 
@@ -125,11 +126,28 @@ static void queue(void) {
     assert(!diag_queue_pop(small, tiny, sizeof tiny) && diag_queue_count(small) == 0);
 }
 
+// The room a report's roomAgeSecs and mesh come from: when this player came into the lobby, and whether it was alone.
+static void room_entry(void) {
+    const uint32_t alone[] = {7}, three[] = {3, 7, 9}, four[] = {2, 5, 7, 8};
+    CrumbRoom r;
+    crumb_room("lobby-a", 7, alone, 1, 0);
+    assert(crumb_room_get(&r) && r.entered_n == 1 && r.since == r.ms);
+    uint64_t since = r.since;
+    plat_sleep_ms(20);
+    crumb_room("lobby-a", 7, three, 3, 0);   // others came: still the room this player made
+    assert(crumb_room_get(&r) && r.n == 3 && r.entered_n == 1 && r.since == since && r.ms > since);
+    crumb_room("lobby-b", 7, four, 4, 0);    // moved into a room already there
+    assert(crumb_room_get(&r) && r.entered_n == 4 && r.since == r.ms && r.since > since);
+    crumb_room(NULL, 0, NULL, 0, 0);
+    assert(!crumb_room_get(&r) && r.since == 0 && r.entered_n == 0);
+}
+
 int main(void) {
     cut_name();
     report();
     outcome();
     queue();
+    room_entry();
     puts("diag: ok");
     return 0;
 }

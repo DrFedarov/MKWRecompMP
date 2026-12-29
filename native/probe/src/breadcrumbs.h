@@ -60,6 +60,8 @@ typedef struct {
     uint32_t ussids[CRUMB_ROOM_MAX]; // ascending, as the seat server sends them: the first is the mesh host
     uint64_t ms;                     // plat_ms() when it was last told
     uint64_t at;                     // when the lobby reported it, ms since 1970 (the seat server's "at"); 0 = not said
+    uint64_t since;                  // plat_ms() when this player was first told this lobby (kept while it stays)
+    int entered_n;                   // ussids in the room then: 1 = this player was alone (its game makes the mesh)
 } CrumbRoom;
 // The room now (lobby NULL or "": left), with the lobby's "at" (0 when the reply had none). A change of the room (not
 // of "at" alone) is also an event: "room: lobby=... ussid=... host=... players=...".

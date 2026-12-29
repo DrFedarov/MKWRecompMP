@@ -263,7 +263,10 @@ static const char *report_of(const DiagError *e) {
     if (crumb_room_get(&room) && room.lobby[0]) {
         c.lobby = room.lobby;
         c.host = crumb_room_host(&room);
-        c.room_age_s = e->at_ms >= room.ms ? (double)(e->at_ms - room.ms) / 1000.0 : 0;
+        c.room_age_s = e->at_ms >= room.since ? (double)(e->at_ms - room.since) / 1000.0 : 0;
+        // Seat-server joins never pass through the JoinRandomSessionJob steps npln.c watches for "mesh": the room the
+        // seat first told says it instead (alone in it: this game made the mesh; else it joined one already there).
+        if (!mesh[0]) c.mesh = room.entered_n <= 1 ? "created" : "joined";
     }
     uint64_t match_ms = roster_match_ms();
     c.match_seq = roster_match_seq(NULL);

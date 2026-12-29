@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
+## Unreleased
+
+- **Communication-error reports say more** (`diag.c`, `breadcrumbs.c`, `npln.c`), from the first four reports of 2026-12-29:
+  - `mesh` is filled for seat-server joins too. Those never run the JoinRandomSessionJob steps it came from, so every report had `null`. It is now `created` when the seat's first room for this lobby held only this player, and `joined` otherwise.
+  - `roomAgeSecs` counts from when this player came into the lobby. Before, it counted from the seat's last reply (every few seconds).
+  - The matchmaking wait no longer fills the log: a step of one in its counter (`Matchmake wait phase=327/2 -> 328/2`, about 60 a second) is logged at its start and then every 1000 steps. A changed phase is still logged at once, with the count. Both reports of `0x8b738f76` had nothing in their last 40 breadcrumbs but those steps.
+
 ## 2.1.4 — 2026-12-29
 
 **Required online**: servers set `[seats] min_mod_version = "2.1.4"`, so every game reports its communication errors.

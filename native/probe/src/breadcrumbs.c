@@ -128,6 +128,13 @@ void crumb_room(const char *lobby, uint32_t ussid, const uint32_t *ussids, int n
     }
     plat_lock(&g_room_lock);
     next.ms = plat_ms();
+    if (next.lobby[0] && !strcmp(next.lobby, g_room.lobby)) {
+        next.since = g_room.since;   // the same lobby: still the room this player came into
+        next.entered_n = g_room.entered_n;
+    } else if (next.lobby[0]) {
+        next.since = next.ms;
+        next.entered_n = next.n;
+    }
     int changed = strcmp(next.lobby, g_room.lobby) || next.ussid != g_room.ussid || next.n != g_room.n ||
                   memcmp(next.ussids, g_room.ussids, sizeof next.ussids);
     plat_inc(&g_room_seq);

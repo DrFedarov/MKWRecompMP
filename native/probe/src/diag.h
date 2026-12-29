@@ -40,7 +40,7 @@ typedef struct {
     const char *game, *mod, *platform, *mesh;   // "1.9.0", "2.1.4", "pc" / "ps5" / "linux", "created" / "joined" / ""
     const char *lobby;                          // the room's lobby as the seat last told it; "" = none known
     int host;                                   // 1 this player hosts the room, 0 not, -1 unknown
-    double room_age_s;                          // seconds since the seat told the room (-1: none)
+    double room_age_s;                          // seconds since the seat first told this room (-1: none)
     double match_s;                             // seconds since this game's last referee request (-1: none yet)
     uint32_t match_seq;                         // referee requests this game made since it started
     int peers_5s, peers_60s;                    // Pia endpoints heard in the last 5 s / 60 s

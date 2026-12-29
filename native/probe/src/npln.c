@@ -1986,10 +1986,23 @@ static void profile_dispatch(Cpu *c) {
     if (seq && g_rt.log) {
         uint32_t after[2];
         memcpy(after, seq + A.seq_phase, sizeof after);
-        if (memcmp(seq_before, after, sizeof after))
-            mlog("Matchmake %s phase=%u/%u -> %u/%u",
-                        target == A.seq_wait ? "wait" : "start",
-                        seq_before[0], seq_before[1], after[0], after[1]);
+        // The first value also counts the frames a wait lasts (327/2 -> 328/2 -> ...): those steps are only counted,
+        // so the log (and a diag report's last 40 breadcrumbs) keeps what led to the wait, not the wait itself.
+        static uint32_t quiet[2];
+        int w = target == A.seq_wait ? 0 : 1;
+        if (after[1] == seq_before[1] && after[0] == seq_before[0] + 1) {
+            if (++quiet[w] == 1 || quiet[w] % 1000 == 0)   // its start, then about every 16 s while it lasts
+                mlog("Matchmake %s phase=%u/%u -> %u/%u (counting by one: %u so far)", w ? "start" : "wait",
+                     seq_before[0], seq_before[1], after[0], after[1], quiet[w]);
+        } else if (memcmp(seq_before, after, sizeof after)) {
+            if (quiet[w])
+                mlog("Matchmake %s phase=%u/%u -> %u/%u (after %u steps of one)", w ? "start" : "wait", seq_before[0],
+                     seq_before[1], after[0], after[1], quiet[w]);
+            else
+                mlog("Matchmake %s phase=%u/%u -> %u/%u", w ? "start" : "wait", seq_before[0], seq_before[1], after[0],
+                     after[1]);
+            quiet[w] = 0;
+        }
     }
     if (result && g_rt.log && guest_readable(result, 4))
         mlog("BulkGetDocuments completion=%u (target=%#llx)",
