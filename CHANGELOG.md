@@ -5,11 +5,19 @@ What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP
 ## Unreleased
 
 - **A lost mesh is reported too** (`diag.c`, kind `mesh_lost`). On 2026-12-29 at 22:28:31 UTC, 14 members of one lobby lost their streams in the same second, and none of their games posted a communication error, so 2.1.5 sent no report for any of them.
-  - Now the report goes when the mesh stops answering a game that is still sending to it. Nothing has come in for about 20 s (5 s, then 15 s to confirm) while this game sent a mesh packet in the last 2 s. It must still be online, in a room the seat tells with 2 or more players, and packets must have come in before.
+  - Now the report goes when the mesh stops answering a game that is still sending to it.
+    - Nothing has come in for 5 s while this game keeps sending, in a room the seat tells with 2 or more players. That starts a silence, which is confirmed after 15 s more, still online.
+    - The seat may drop the room meanwhile, as it would if the server closed the streams, and that doesn't cancel it.
   - It has the same context and last 40 breadcrumbs as an error report, with no error id or frames.
   - Mesh packets exclude the matchmaking server's port (34343) and the 16-byte NAT probes. Each direction is timed on its own (`breadcrumbs.c` `crumb_pia`).
-  - Never when this game stopped sending too: it left on its own, for a new search or the menu. Never when the room shrinks below 2 or the player leaves online during the silence. Never when a communication error came from a minute before the silence on, whose own report covers it.
-  - At most one every 10 minutes. Only when the error reports' minute is free: it is never counted in `suppressed` and never takes an error's place. The server's 1-a-minute per player and 30-a-minute overall limits still apply to both kinds.
+  - Never reported:
+    - when this game also stopped sending for 5 s, because it left on its own (a new search, the menu);
+    - when the player leaves online during the silence;
+    - when a communication error came from a minute before the silence on.
+  - A confirmed silence is built into a report and held 60 s, plus up to 30 s more so a lobby's members don't all send in the same second.
+    - An error posted meanwhile drops it: the game's own report says more, and the server takes one a minute per player.
+    - Otherwise it goes on the first free error minute within 5 minutes, or is dropped.
+    - At most one every 10 minutes. It is never counted in `suppressed`.
   - Not proven live: whether the game keeps sending after a mesh dies, which this needs, is unknown. A game that leaves the mesh on its own without an error, which may be what happened on 12-29, is still not reported.
 - `online` breadcrumb state: set to 1 again when going back online after leaving. Before, it stayed 0 until the game restarted.
 - The report worker looks once a second, not every 5 s.

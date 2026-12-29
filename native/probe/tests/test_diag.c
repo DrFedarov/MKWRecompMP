@@ -124,13 +124,29 @@ static void mesh_step(void) {
     }
     assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, err) && m.armed);   // 40 s after that error: covered still
     for (uint64_t in = 5000; in <= 20000; in += 1000) assert(!diag_mesh_step(&m, 1, 5, in, 100, t += 1000, err));
-    // the room shrinks to 1 or online ends during a silence: not reported
+    // online ends during a silence: not reported
     assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
     assert(!diag_mesh_step(&m, 1, 5, 6000, 100, t += 1000, 0) && m.silent_since);
-    assert(!diag_mesh_step(&m, 1, 1, 7000, 100, t += 1000, 0) && !m.armed && !m.silent_since);
+    assert(!diag_mesh_step(&m, 0, 5, 7000, 100, t += 1000, 0) && !m.armed && !m.silent_since);
+    for (int i = 0; i < 30; i++) assert(!diag_mesh_step(&m, 1, 5, 8000 + 1000u * i, 100, t += 1000, 0));
+    // the seat drops the room (none, then 1) and one send comes 3 s late during the silence: still reported
     assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
-    assert(!diag_mesh_step(&m, 0, 5, 6000, 100, t += 1000, 0) && !m.armed);
-    for (int i = 0; i < 30; i++) assert(!diag_mesh_step(&m, 1, 5, 7000 + 1000u * i, 100, t += 1000, 0));
+    assert(!diag_mesh_step(&m, 1, 5, 5000, 100, t += 1000, 0) && m.silent_since);
+    for (uint64_t in = 6000; in < 20000; in += 1000) {
+        int room = in < 10000 ? 5 : in < 14000 ? 0 : 1;
+        uint64_t out = in == 12000 ? 3000 : 100;
+        assert(!diag_mesh_step(&m, 1, room, in, out, t += 1000, 0));
+    }
+    assert(diag_mesh_step(&m, 1, 1, 20000, 100, t += 1000, 0));
+    // no room of others when the silence would start: nothing (and not armed again until packets come in a room)
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
+    assert(!diag_mesh_step(&m, 1, 1, 5000, 100, t += 1000, 0) && !m.armed && !m.silent_since);
+    for (int i = 0; i < 30; i++) assert(!diag_mesh_step(&m, 1, 5, 6000 + 1000u * i, 100, t += 1000, 0));
+    // an error more than a minute before the silence does not cover it
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
+    err = t - 70000;
+    for (uint64_t in = 5000; in < 20000; in += 1000) assert(!diag_mesh_step(&m, 1, 5, in, 100, t += 1000, err));
+    assert(diag_mesh_step(&m, 1, 5, 20000, 100, t += 1000, err));
 }
 
 static void outcome(void) {

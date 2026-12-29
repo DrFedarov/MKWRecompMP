@@ -143,21 +143,30 @@ const char *diag_build(SeatApiDiag *d, const DiagError *e, const DiagContext *c,
 
 int diag_mesh_step(DiagMesh *m, int online, int room_n, uint64_t in_age_ms, uint64_t out_age_ms, uint64_t now_ms,
                    uint64_t last_error_ms) {
-    if (!online || room_n < 2) {   // left online, or no room of others (yet, or any more): nothing to lose
+    if (!online) {   // left online: its own path, not a lost mesh
         m->armed = 0, m->silent_since = 0;
         return 0;
     }
     if (in_age_ms < DIAG_MESH_SILENT_MS) {   // the mesh answers
-        if (in_age_ms <= 1000) m->armed = 1;
+        if (in_age_ms <= 1000 && room_n >= 2) m->armed = 1;
         m->silent_since = 0;
         return 0;
     }
     if (!m->armed) return 0;
-    if (out_age_ms > DIAG_MESH_SENDING_MS) {   // this game stopped sending too: it left on its own
+    // this game stopped sending too (for as long as the silence counts): it left on its own. One late send is not that.
+    if (out_age_ms >= DIAG_MESH_SILENT_MS) {
         m->armed = 0, m->silent_since = 0;
         return 0;
     }
-    if (!m->silent_since) m->silent_since = now_ms;
+    if (!m->silent_since) {
+        // a room of others when the silence starts; after that the seat may drop the room before the report (it is
+        // what a server that closed the streams does), so a smaller room or none later does not cancel it
+        if (room_n < 2) {
+            m->armed = 0;
+            return 0;
+        }
+        m->silent_since = now_ms;
+    }
     uint64_t began = now_ms > in_age_ms ? now_ms - in_age_ms : 0;   // the last packet in
     if (last_error_ms && last_error_ms + DIAG_MESH_QUIET_MS >= began) {   // an error's report covers it
         m->armed = 0, m->silent_since = 0;
@@ -322,10 +331,48 @@ static int report_now(const DiagError *e, int spaced, uint64_t now, uint64_t *la
     int what = send_one(r);
     if (what != DIAG_KEEP || plat_load(&g_seated)) *last_send = now;
     if (what == DIAG_KEEP && diag_queue_add(g_queue, sizeof g_queue, r)) queue_save();
-    if (what == DIAG_SENT) {
-        if (e->kind) mkwmp_log("diag: %s reported", e->kind);
-        else mkwmp_log("diag: %#x reported", e->id);
+    if (what == DIAG_SENT) mkwmp_log("diag: %#x reported", e->id);
+    return 1;
+}
+
+// A confirmed lost mesh, built when it was confirmed and held (diag.h): the worker's.
+static struct {
+    char json[SEATAPI_DIAG_MAX + 1];
+    uint64_t began;   // plat_ms() of the last packet in before the silence
+    uint64_t due;     // not before
+    uint64_t until;   // dropped after
+} g_mesh;
+
+static void mesh_hold(uint64_t now, uint64_t in_age) {
+    DiagError e = {"mesh_lost", 0, {0}, 0, now, 0};
+    int64_t t[2];
+    plat_realtime(t);
+    e.at_unix_ms = t[0] * 1000 + t[1] / 1000000;
+    const char *r = report_of(&e);
+    if (!r || strlen(r) >= sizeof g_mesh.json) return;
+    memcpy(g_mesh.json, r, strlen(r) + 1);
+    g_mesh.began = now > in_age ? now - in_age : 0;
+    g_mesh.due = now + DIAG_MESH_HOLD_MS + (uint64_t)(t[1] / 1000000 % DIAG_MESH_JITTER_MS);   // the clock's ms
+    g_mesh.until = g_mesh.due + DIAG_MESH_PENDING_MS;
+}
+
+// The held report, when its time came and the error minute is free; dropped once an error came after the silence
+// began (the game's report covers it) or it waited too long. 1 when it was sent (the loop starts again).
+static int mesh_flush(uint64_t now, int spaced, uint64_t *last_send) {
+    if (!g_mesh.json[0]) return 0;
+    uint64_t err = plat_load(&g_last_error_ms);
+    if ((err && err >= g_mesh.began) || now > g_mesh.until) {
+        mkwmp_log("diag: the lost-mesh report was dropped (%s)", err && err >= g_mesh.began ? "an error report covers it"
+                                                                                             : "no free minute in time");
+        g_mesh.json[0] = 0;
+        return 0;
     }
+    if (now < g_mesh.due || !spaced) return 0;
+    int what = send_one(g_mesh.json);
+    if (what != DIAG_KEEP || plat_load(&g_seated)) *last_send = now;
+    if (what == DIAG_KEEP && diag_queue_add(g_queue, sizeof g_queue, g_mesh.json)) queue_save();
+    if (what == DIAG_SENT) mkwmp_log("diag: mesh_lost reported");
+    g_mesh.json[0] = 0;
     return 1;
 }
 
@@ -352,16 +399,12 @@ static void worker(void *unused) {
                            crumb_pia_age(1, now), now, plat_load(&g_last_error_ms))) {
             mkwmp_event("diag: the mesh stopped answering (nothing in for %llu s while sending) with no communication error",
                         (unsigned long long)(in_age / 1000));
-            // only on a free error minute, never counted as a suppressed error (diag.h)
-            if (spaced && (!last_mesh || now - last_mesh >= DIAG_MESH_SPACING_MS)) {
-                DiagError e = {"mesh_lost", 0, {0}, 0, now, 0};
-                int64_t t[2];
-                plat_realtime(t);
-                e.at_unix_ms = t[0] * 1000 + t[1] / 1000000;
+            if (!g_mesh.json[0] && (!last_mesh || now - last_mesh >= DIAG_MESH_SPACING_MS)) {
                 last_mesh = now;
-                if (report_now(&e, 1, now, &last_send)) continue;
+                mesh_hold(now, in_age);   // held, then sent on a free error minute (diag.h)
             }
         }
+        if (mesh_flush(now, spaced, &last_send)) continue;
         // a waiting report, once a seat is had and the minute allows
         if (g_queue[0] && spaced && plat_load(&g_seated) && diag_queue_pop(g_queue, json, sizeof json)) {
             int what = send_one(json);

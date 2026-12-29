@@ -62,14 +62,19 @@ void diag_cut_name(const char *s, const char *name, char *out, size_t cap);
 // member (2026-12-29, 14 members at once), so the error hook alone never sees them. Once a second the worker asks
 // diag_mesh_step with how long ago this game last received and last sent a mesh packet (breadcrumbs.h crumb_pia_age):
 //   - armed while online, in a room the seat tells with 2 or more, and packets come in;
-//   - the game still sending (a packet out in the last 2 s) while nothing has come in for 5 s starts a silence; it is
-//     reported once it has lasted DIAG_MESH_CONFIRM_MS more (about 20 s with nothing in), still online, in a room of 2+;
-//   - never when this game stopped sending too (it left on its own: a new search, the menu), when a communication error
-//     was posted from DIAG_MESH_QUIET_MS before the silence on (that report covers it), or after leaving online.
-// One report a silence, at most one every DIAG_MESH_SPACING_MS, and only when the error reports' minute is free: a
-// lost mesh is never counted as a suppressed error and never takes an error's place.
-enum { DIAG_MESH_SILENT_MS = 5000, DIAG_MESH_SENDING_MS = 2000, DIAG_MESH_CONFIRM_MS = 15000, DIAG_MESH_QUIET_MS = 60000,
-       DIAG_MESH_SPACING_MS = 600000 };
+//   - nothing in for 5 s while this game keeps sending starts a silence, if the room still has 2 or more then; it is
+//     confirmed once it has lasted DIAG_MESH_CONFIRM_MS more (about 20 s with nothing in), still online. The room
+//     may shrink or go meanwhile: a server that closed the streams drops it from the seat's reply.
+//   - never when this game stopped sending too for 5 s (it left on its own: a new search, the menu), when a
+//     communication error was posted from DIAG_MESH_QUIET_MS before the silence on (that report covers it), or after
+//     leaving online.
+// A confirmed silence is built into a report at once and held DIAG_MESH_HOLD_MS plus up to DIAG_MESH_JITTER_MS (so a
+// lobby's members do not all send in one second against the server's 30 a minute): an error posted meanwhile drops it,
+// since the game's own report says more and the server takes one a minute per player. Then it goes on the first free
+// error minute (within DIAG_MESH_PENDING_MS, else dropped), at most one every DIAG_MESH_SPACING_MS, never counted as a
+// suppressed error.
+enum { DIAG_MESH_SILENT_MS = 5000, DIAG_MESH_CONFIRM_MS = 15000, DIAG_MESH_QUIET_MS = 60000, DIAG_MESH_HOLD_MS = 60000,
+       DIAG_MESH_JITTER_MS = 30000, DIAG_MESH_PENDING_MS = 300000, DIAG_MESH_SPACING_MS = 600000 };
 typedef struct {
     int armed;
     uint64_t silent_since;   // plat_ms() the silence started (0: none)
