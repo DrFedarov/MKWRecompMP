@@ -7,10 +7,11 @@ What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP
 Not required: servers keep `min_mod_version = "2.1.4"`.
 - **Communication-error reports say more** (`diag.c`, `breadcrumbs.c`, `npln.c`), from the first four reports of 2026-12-29:
   - `mesh` is filled for seat-server joins too. Those never run the JoinRandomSessionJob steps it came from, so every report had `null`.
-    - It is now `created` when the first room the seat told for this lobby held only this player, and `joined` when it held more. It stays `null` when that room came without its list.
+    - It is now `created` when the first room the seat told for this lobby held only this player, and `joined` when it held more. It stays `null` when that room came without its list, or held one ussid that isn't this player's.
     - It is a guess. The seat tells the room up to about 30 s late (the lobby's roster sync, then the 15 s keepalive), so a creator joined by others in that time reads `joined`.
   - `roomAgeSecs` counts from the first time the seat told this lobby. Before, it counted from the seat's last reply (every 15 s). It lags the real entry by the same delay.
     - The entry is kept across replies without a room for under a minute, since the seat drops a room it has not heard of in 60 s.
+    - The mod can't tell that from leaving the room while staying online. A player put back into the same room within that minute keeps the first entry, with its `mesh` and an age that spans both visits.
     - Leaving online forgets it.
   - The matchmaking wait no longer fills the log. Its counter steps by one about 60 times a second (`Matchmake wait phase=327/2 -> 328/2`). Now the first 3 steps of a run are logged, then every 1000th.
     - A run starts again whenever the sequence object or its value is not where the last call left it.
