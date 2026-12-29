@@ -95,22 +95,42 @@ static void report(void) {
     assert(HAS(json, "\"lobby\":\"9836b38d\"") && HAS(json, "\"peers60s\":14") && HAS(json, "-0.5s room"));
 }
 
-// When a silent mesh is reported: once, only while online in a room of two or more, never right after an error.
+// When a lost mesh is reported: nothing in for 20 s while this game still sends, online, in a room of 2+, no error.
+// Steps a second apart; in/out are the ages of the last packet each way.
 static void mesh_step(void) {
-    DiagMesh m = {0};
-    assert(!diag_mesh_step(&m, 1, 1, 0, 1000, 0));        // alone, nothing heard: not armed
-    assert(!diag_mesh_step(&m, 1, 1, 3, 2000, 0));        // alone in the room, packets: still not armed
-    assert(!diag_mesh_step(&m, 1, 0, 3, 3000, 0) && !m.armed);   // no room told yet
-    assert(!diag_mesh_step(&m, 1, 5, 3, 4000, 0) && m.armed);    // a room of 5, packets: armed
-    assert(diag_mesh_step(&m, 1, 5, 0, 5000, 0));         // silent: reported...
-    assert(!diag_mesh_step(&m, 1, 5, 0, 6000, 0));        // ...once
-    assert(!diag_mesh_step(&m, 1, 5, 2, 7000, 0) && m.armed);    // packets again: armed again
-    assert(!diag_mesh_step(&m, 1, 5, 0, 70000, 20000));   // an error 50 s before: that report covers it
-    assert(!diag_mesh_step(&m, 1, 5, 4, 71000, 20000) && m.armed);
-    assert(diag_mesh_step(&m, 1, 5, 0, 81000, 20000));    // 61 s after the error: its own report
-    assert(!diag_mesh_step(&m, 1, 5, 4, 82000, 0) && m.armed);
-    assert(!diag_mesh_step(&m, 0, 5, 0, 83000, 0) && !m.armed);  // left online: not a lost mesh
-    assert(!diag_mesh_step(&m, 1, 5, 0, 84000, 0));
+    DiagMesh m = {0, 0};
+    const uint64_t NONE = UINT64_MAX;
+    assert(!diag_mesh_step(&m, 1, 1, 0, 0, 1000, 0) && !m.armed);     // alone in the room: never armed
+    assert(!diag_mesh_step(&m, 1, 0, 0, 0, 2000, 0) && !m.armed);     // no room told yet
+    assert(!diag_mesh_step(&m, 1, 5, NONE, 0, 3000, 0) && !m.armed);  // nothing ever came in
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, 4000, 0) && m.armed);  // a room of 5 that answers: armed
+    // the mesh stops answering a game that keeps sending: reported 15 s after the 5 s of nothing, once
+    uint64_t t = 4000;
+    for (uint64_t in = 5000; in < 20000; in += 1000) assert(!diag_mesh_step(&m, 1, 5, in, 100, t += 1000, 0));
+    assert(diag_mesh_step(&m, 1, 5, 20000, 100, t += 1000, 0) && !m.armed);
+    assert(!diag_mesh_step(&m, 1, 5, 21000, 100, t += 1000, 0));      // once
+    // packets in again: armed again; a short gap is nothing
+    assert(!diag_mesh_step(&m, 1, 5, 300, 100, t += 1000, 0) && m.armed);
+    assert(!diag_mesh_step(&m, 1, 5, 3000, 100, t += 1000, 0) && m.armed && !m.silent_since);
+    // the game stops sending too (a new search, the menu): its own leave, never reported
+    assert(!diag_mesh_step(&m, 1, 5, 6000, 6000, t += 1000, 0) && !m.armed);
+    for (int i = 0; i < 30; i++) assert(!diag_mesh_step(&m, 1, 5, 7000 + 1000u * i, 100, t += 1000, 0));
+    // an error posted during the silence (or up to a minute before it) covers it
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
+    uint64_t err = t + 8000;
+    for (uint64_t in = 5000; in <= 30000; in += 1000) {
+        t += 1000;
+        assert(!diag_mesh_step(&m, 1, 5, in, 100, t, t > err ? err : 0));
+    }
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, err) && m.armed);   // 40 s after that error: covered still
+    for (uint64_t in = 5000; in <= 20000; in += 1000) assert(!diag_mesh_step(&m, 1, 5, in, 100, t += 1000, err));
+    // the room shrinks to 1 or online ends during a silence: not reported
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
+    assert(!diag_mesh_step(&m, 1, 5, 6000, 100, t += 1000, 0) && m.silent_since);
+    assert(!diag_mesh_step(&m, 1, 1, 7000, 100, t += 1000, 0) && !m.armed && !m.silent_since);
+    assert(!diag_mesh_step(&m, 1, 5, 200, 100, t += 1000, 0) && m.armed);
+    assert(!diag_mesh_step(&m, 0, 5, 6000, 100, t += 1000, 0) && !m.armed);
+    for (int i = 0; i < 30; i++) assert(!diag_mesh_step(&m, 1, 5, 7000 + 1000u * i, 100, t += 1000, 0));
 }
 
 static void outcome(void) {

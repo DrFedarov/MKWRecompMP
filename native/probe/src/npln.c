@@ -427,6 +427,7 @@ static void ov_nifm_submit_wait(Cpu *c) {
         return;
     }
     roster_online();   // the lobby that comes is a new one (rosterhook.h)
+    crumb_state("online", "1");   // ov_nifm_cancel said "0"; the first going online says "1" where the session starts
     if (seat_keepalive_paused()) {
         SeatReply r;
         if (seat_acquire(&r, 10 * 60 * 1000) == SEAT_SEATED) {
@@ -1249,6 +1250,7 @@ static int pia_log_packet(int send, unsigned bytes, uint32_t ip, uint16_t port) 
     plat_inc(&count[send]);
     plat_add(&total[send], bytes);
     crumb_peer(ip, port);   // who is in the mesh now, for the crash record
+    if (port != htons(34343)) crumb_pia(send);   // the mesh's own traffic each way, for diag.c's lost-mesh check
     if (g_trace_edges) return 1;
     int fresh = 0;
     uint64_t key = (uint64_t)send << 48 | (uint64_t)ip << 16 | port;

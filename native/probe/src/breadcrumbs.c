@@ -217,6 +217,17 @@ int crumb_peer_count(uint64_t window_ms) {
     return n;
 }
 
+static volatile uint64_t g_pia_ms[2];   // [out]: plat_ms() of the last mesh packet each way (0: none)
+
 void crumb_peers_reset(void) {
     for (int i = 0; i < CRUMB_PEERS; i++) plat_store(&g_peer_key[i], (uint64_t)0);
+    plat_store(&g_pia_ms[0], (uint64_t)0);
+    plat_store(&g_pia_ms[1], (uint64_t)0);
+}
+
+void crumb_pia(int out) { plat_store(&g_pia_ms[out ? 1 : 0], plat_ms()); }
+
+uint64_t crumb_pia_age(int out, uint64_t now_ms) {
+    uint64_t t = plat_load(&g_pia_ms[out ? 1 : 0]);
+    return !t ? UINT64_MAX : now_ms > t ? now_ms - t : 0;
 }

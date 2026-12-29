@@ -46,6 +46,10 @@ void crumb_peer(uint32_t ip, uint16_t port);
 // Endpoints seen in the last window_ms.
 int crumb_peer_count(uint64_t window_ms);
 void crumb_peers_reset(void);   // the player left online
+// A Pia packet of the mesh (not the matchmaking server's port): out = sent by this game, else received. The worker of
+// diag.c asks how long ago the last of each was (UINT64_MAX: none since the start or the last reset).
+void crumb_pia(int out);
+uint64_t crumb_pia_age(int out, uint64_t now_ms);
 
 // ---- the room as the lobby numbers it: what its log line has ("room order lobby=<uuid> ... by_ussid=3*:<uid>,...",
 // the lowest ussid being the mesh host). The game's Gamesync stream is TLS inside the guest, so none of it passes

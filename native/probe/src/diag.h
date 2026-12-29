@@ -14,7 +14,8 @@
 //   - At most one report a minute (the server's own limit, per gamertag): errors in between are counted and the count
 //     goes in the next report. Without a seat, or on a failed send, the report waits in mkwmp-diag.txt (kept across
 //     launches, at most DIAG_QUEUE_MAX reports) and is sent after the next seat.
-//   - A mesh that goes silent with no communication error is reported too (kind "mesh_lost", diag_mesh_step).
+//   - A mesh that stops answering a game still sending to it, with no communication error, is reported too (kind
+//     "mesh_lost", diag_mesh_step).
 //   - MKWMP_NO_DIAG=1 turns it off.
 #ifndef MKWMP_DIAG_H
 #define MKWMP_DIAG_H
@@ -57,17 +58,24 @@ const char *diag_build(SeatApiDiag *d, const DiagError *e, const DiagContext *c,
 // s with every occurrence of name (any case) as <me>, into out.
 void diag_cut_name(const char *s, const char *name, char *out, size_t cap);
 
-// A mesh lost without an error: whole lobbies have dropped with no communication error posted on any member (2026-12-29,
-// 14 members at once), so the error hook alone never sees them. Once a second the worker asks diag_mesh_step: armed while
-// online in a room of 2 or more with Pia packets in the last 5 s; it fires once, when no Pia packet came for 5 s while
-// still online and no communication error was posted in the last DIAG_MESH_QUIET_MS (that one has its own report).
-// Re-armed when packets come again. A player who leaves a lobby for a new search while staying online fires it too:
-// the server tells those apart by its own leave reason ("new search").
-enum { DIAG_MESH_QUIET_MS = 60000 };
+// A mesh lost under a game that has not noticed: whole lobbies have dropped with no communication error posted on any
+// member (2026-12-29, 14 members at once), so the error hook alone never sees them. Once a second the worker asks
+// diag_mesh_step with how long ago this game last received and last sent a mesh packet (breadcrumbs.h crumb_pia_age):
+//   - armed while online, in a room the seat tells with 2 or more, and packets come in;
+//   - the game still sending (a packet out in the last 2 s) while nothing has come in for 5 s starts a silence; it is
+//     reported once it has lasted DIAG_MESH_CONFIRM_MS more (about 20 s with nothing in), still online, in a room of 2+;
+//   - never when this game stopped sending too (it left on its own: a new search, the menu), when a communication error
+//     was posted from DIAG_MESH_QUIET_MS before the silence on (that report covers it), or after leaving online.
+// One report a silence, at most one every DIAG_MESH_SPACING_MS, and only when the error reports' minute is free: a
+// lost mesh is never counted as a suppressed error and never takes an error's place.
+enum { DIAG_MESH_SILENT_MS = 5000, DIAG_MESH_SENDING_MS = 2000, DIAG_MESH_CONFIRM_MS = 15000, DIAG_MESH_QUIET_MS = 60000,
+       DIAG_MESH_SPACING_MS = 600000 };
 typedef struct {
     int armed;
+    uint64_t silent_since;   // plat_ms() the silence started (0: none)
 } DiagMesh;
-int diag_mesh_step(DiagMesh *m, int online, int room_n, int peers_5s, uint64_t now_ms, uint64_t last_error_ms);
+int diag_mesh_step(DiagMesh *m, int online, int room_n, uint64_t in_age_ms, uint64_t out_age_ms, uint64_t now_ms,
+                   uint64_t last_error_ms);
 
 // What to do with a report after the seat answered status (and its code: "SESSION_NOT_FOUND", "HTTP_404"...).
 enum { DIAG_SENT, DIAG_KEEP, DIAG_DROP };
