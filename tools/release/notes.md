@@ -1,3 +1,15 @@
+**MKWRecompMP 2.1.7**: error reports say more about why joining a race in progress fails.
+
+**Playing online**
+
+- **More detail when the game shows a communication error.** Joining a lobby while a race is running sometimes ends in a communication error for you, or drops the whole lobby a little later. The error report your game sends now also says what the game itself knew about the other players at that moment: who was racing, who it was connected to, and who it was still waiting for. That helps us find what the server needs to do so joining a race in progress works as it should.
+- **Nothing that names anyone.** As before: no name, account or player ids, or IP addresses. Only numbers about the lobby.
+
+**Updating**
+
+- **Not required.** 2.1.4 to 2.1.6 keep playing online, in the same lobbies. Updating helps us fix joining races in progress. **PS5 players**: make the game again with the new `MKWRecompMP-PS5-Setup` from this release.
+
+---
 **MKWRecompMP 2.1.6**: the server also learns when a lobby's connection dies without an error.
 
 **Playing online**
