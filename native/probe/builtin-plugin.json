@@ -22,6 +22,7 @@
     "src/roster.c",
     "src/rosterhook.c",
     "src/diag.c",
+    "src/netsnap.c",
     "src/anticheat.c",
     "src/achook.c",
     "src/raceend.c",
