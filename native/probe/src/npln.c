@@ -1941,8 +1941,11 @@ static void profile_dispatch(Cpu *c) {
                 fp = (const uint8_t *)(uintptr_t)next;
             }
             // what the game's mesh bookkeeping held (netsnap.h), just before the error's own line, so the report's
-            // breadcrumbs carry it
-            if (probe_online()) {
+            // breadcrumbs carry it. At most once in 10 s whatever the id: a cascade of two ids taking turns would
+            // otherwise fill the report's last lines with these.
+            static uint64_t snap_ms;
+            if (probe_online() && (!snap_ms || now - snap_ms >= 10000)) {
+                snap_ms = now;
                 char snap[NETSNAP_LINES][NETSNAP_TEXT];
                 int nsnap = netsnap_live(snap);
                 for (int k = 0; k < nsnap; k++) mlog("%s", snap[k]);

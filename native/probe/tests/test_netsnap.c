@@ -3,7 +3,7 @@
 // only the fake's memory; the lines; an unreadable link; a build without the row.
 //
 //   $zig = "C:\Users\alcmo\tools\zig-x86_64-windows-0.15.2\zig.exe"; $s = "native\probe\src"; $n = "npln\mod-core\src"
-//   & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -I$n -I$n\online -o scratch\test_netsnap.exe `
+//   & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror "-I$n" "-I$n\online" -o scratch\test_netsnap.exe `
 //       native\probe\tests\test_netsnap.c native\probe\tests\stub_coff.c $s\netsnap.c $s\guesthook.c $s\gameaddrs.c `
 //       $s\log.c $n\plat_win.c
 //   scratch\test_netsnap.exe
@@ -116,11 +116,11 @@ int main(void) {
     char out[NETSNAP_LINES][NETSNAP_TEXT];
     int n = netsnap_lines(&s, out);
     assert(n == 4);
-    for (int i = 0; i < n; i++) printf("%s\n", out[i]), assert(strlen(out[i]) < NETSNAP_TEXT && !strncmp(out[i], "net: ", 5));
-    assert(!strcmp(out[0], "net: phase 22201000000000000000000000 ri 7/0/0/8 | play 17 racers 7 spect 0 | room spect 0 present 17"));
-    assert(!strcmp(out[1], "net: table 4 act 3 loc 10 | racing 7 | stations 4 | members 3 with station 2"));
-    assert(!strcmp(out[2], "net: entries 4/0/1 0/-1/3 1/-1/3"));
-    assert(!strcmp(out[3], "net: station aids 1 2 3 4"));
+    for (int i = 0; i < n; i++) printf("%s\n", out[i]), assert(strlen(out[i]) < NETSNAP_TEXT && !strncmp(out[i], NETSNAP_PREFIX, strlen(NETSNAP_PREFIX)));
+    assert(!strcmp(out[0], "netsnap: phase 22201.00000.00000.00000.00000.0 ri 7/0/0/8 | play 17 racers 7 spect 0 | room spect 0 present 17"));
+    assert(!strcmp(out[1], "netsnap: table 4 act 3 loc 10 | racing 7 | stations 4 | members 3 with station 2"));
+    assert(!strcmp(out[2], "netsnap: entries 4/0/1 0/-1/3 1/-1/3 2/-1/0"));
+    assert(!strcmp(out[3], "netsnap: station aids 1 2 3 4"));
 
     // an unreadable link: the stations' list; the rest still read
     g_hole_lo = ga(list), g_hole_hi = ga(list) + 0x100;
@@ -130,12 +130,50 @@ int main(void) {
     assert(n == 3 && strstr(out[1], "stations -") && !strstr(out[1], "members"));
     g_hole_lo = g_hole_hi = 0;
 
+    // a null station and an unreadable one are skipped, the rest kept (as achook.c does)
+    uint64_t keep = 0;
+    memcpy(&keep, sitems + 8, 8);
+    w64(sitems + 8, 0);
+    uint8_t *st3;
+    memcpy(&st3, sitems + 24, 8);
+    g_hole_lo = ga(st3), g_hole_hi = ga(st3) + 0x30;
+    netsnap_take(&a, fake_at, NULL, rows, 3, &s);
+    assert(s.st_ok && s.scount == 4 && s.ns == 2 && s.bad_stations == 2 && s.matched == 2);
+    n = netsnap_lines(&s, out);
+    assert(strstr(out[1], "stations 4 (2 unreadable)") && !strcmp(out[n - 1], "netsnap: station aids 1 3"));
+    w64(sitems + 8, keep);
+    g_hole_lo = g_hole_hi = 0;
+
+    // a full lobby: 26 entries with slots go over two lines, none lost
+    {
+        uint8_t *big = alloc((size_t)K->t_size * 26);
+        for (int i = 0; i < 26; i++) {
+            uint8_t *e = big + (size_t)K->t_size * i;
+            w32(e + K->t_a, (uint32_t)i), w32(e + K->t_b, i == 7 ? 0u : 0xffffffffu);
+            e[K->t_flags] = i == 7 ? 1 : 3;
+        }
+        w32(hdr + K->t_count, 26), w64(hdr + K->t_items, ga(big));
+        netsnap_take(&a, fake_at, NULL, NULL, -1, &s);
+        assert(s.n == 26 && s.n_tbl == 26 && s.local_mask == 1u << 7);
+        n = netsnap_lines(&s, out);
+        int listed = 0;
+        for (int i = 0; i < n; i++) {
+            assert(strlen(out[i]) < NETSNAP_TEXT);
+            if (strncmp(out[i], "netsnap: entries", 16)) continue;
+            for (const char *q = out[i]; (q = strchr(q, '/')); q++) listed++;
+            assert(!strstr(out[i], "more"));
+        }
+        assert(listed == 26 * 2);   // two slashes an entry
+        assert(n == 5 && !strncmp(out[3], "netsnap: entries+", 17) && strstr(out[3], " 25/-1/3"));
+        w32(hdr + K->t_count, 4), w64(hdr + K->t_items, ga(items));
+    }
+
     // a phase out of 0..9 prints '?'; a huge table count stops at NETSNAP_ENTRIES (and the reads past the arena fail)
     w32(ri + a.ns.ri_phase + 4 * 5, 0xffffffffu);
     w32(hdr + K->t_count, 1000);
     netsnap_take(&a, fake_at, NULL, NULL, -1, &s);
     n = netsnap_lines(&s, out);
-    assert(out[0][11 + 5] == '?');
+    assert(strstr(out[0], "phase 22201.?0000."));
     assert(s.n <= NETSNAP_ENTRIES);
 
     // no row for the build: nothing at all

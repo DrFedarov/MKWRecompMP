@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Alexandre and contributors. See LICENSE and NOTICE.
 // Communication errors, told to the server (diag.h).
 #include "diag.h"
+#include "netsnap.h"
 
 #include "config.h"
 #include "launcher.h"
@@ -131,7 +132,9 @@ const char *diag_build(SeatApiDiag *d, const DiagError *e, const DiagContext *c,
     for (int i = first; i < nev; i++) {
         char a[CRUMB_TEXT + 16], b[CRUMB_TEXT + 16];
         double age = ev[i].ms <= e->at_ms ? (double)(e->at_ms - ev[i].ms) / 1000.0 : 0.0;
-        diag_cut_name(ev[i].text, own_name, a, sizeof a);
+        // netsnap.h's lines hold only numbers: a short gamertag such as "22" or "act" would cut them to pieces
+        if (!strncmp(ev[i].text, NETSNAP_PREFIX, sizeof NETSNAP_PREFIX - 1)) snprintf(a, sizeof a, "%s", ev[i].text);
+        else diag_cut_name(ev[i].text, own_name, a, sizeof a);
         cut_ids(a, b, sizeof b);
         snprintf(lines[n], sizeof lines[n], "-%.1fs %s", age, b);
         lp[n] = lines[n];

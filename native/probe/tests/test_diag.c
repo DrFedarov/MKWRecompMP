@@ -93,6 +93,19 @@ static void report(void) {
     json = diag_build(&d, &lost, &c, ev, 4, "rafa");
     assert(json && HAS(json, "\"kind\":\"mesh_lost\"") && HAS(json, "\"error\":null") && HAS(json, "\"frames\":[]"));
     assert(HAS(json, "\"lobby\":\"9836b38d\"") && HAS(json, "\"peers60s\":14") && HAS(json, "-0.5s room"));
+
+    // netsnap.h's lines reach the server whole: the phase groups are no id, and a gamertag made of the same digits or
+    // words ("22", "act") leaves them alone, while it is still cut from every other line
+    CrumbEvent snap[3] = {
+        {99000, 1, "netsnap: phase 22222.22222.22222.22221.00000.0 ri ffffff/800000/0/0 | play ffffff racers 7fffff"},
+        {99000, 1, "netsnap: table 24 act 23 loc 800000 | racing 7fffff | stations 22 | members 24 with station 22"},
+        {99500, 1, "seat: joined as 22"},
+    };
+    json = diag_build(&d, &e, &c, snap, 3, "22");
+    assert(json && HAS(json, "phase 22222.22222.22222.22221.00000.0 ri ffffff/800000/0/0") && !HAS(json, "<id>"));
+    assert(HAS(json, "stations 22 | members 24 with station 22") && HAS(json, "joined as <me>"));
+    json = diag_build(&d, &e, &c, snap, 3, "act");
+    assert(json && HAS(json, "table 24 act 23 loc"));
 }
 
 // When a lost mesh is reported: nothing in for 20 s while this game still sends, online, in a room of 2+, no error.
