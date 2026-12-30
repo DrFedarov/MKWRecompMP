@@ -596,6 +596,11 @@ static const struct game_addrs kRows[] = {
         .us_job_dump = 0x128,
         .mgr_count = 0x12c0, .mgr_slots = 0x12c8, .mgr_cur = 0x12d0, .mgr_slot_size = 0x148,
         .game_global = M(0x37e4f70), .g_flags = 0x120, .g_flags2 = 0x124, .g_flags3 = 0x128,
+        // Read statically 2026-12-30 (not proven live): f_2431270 compares RI+0x28+4*i; JoinPlayers is published from
+        // *(g+0x198)+0x4c (0xde577dcb), play requests +0x48 (0x25576822), JoinSpectators +0x50 (0x8dec6afd); the
+        // room spectator mode's masks at *(g+0xd990)+0x30 / +0x34 (f_2459f70).
+        .ns = {.ri_phase = 0x28, .g_join = 0x198, .j_play = 0x48, .j_players = 0x4c, .j_spect = 0x50,
+               .g_spect = 0xd990, .s_mask = 0x30, .s_present = 0x34},
         .room_start_event = 0x9d424b78,
         .kart_idle_kick = 0,
         .kart_dispatch = M(0x60c3e0), .kart_racing = M(0x23da570), .kart_post = M(0x23dace0),

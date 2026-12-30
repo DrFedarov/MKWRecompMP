@@ -265,6 +265,12 @@ struct game_addrs {
     uint16_t ctl_mode, ctl_phase;                   // ... desired mode / phase
     uint64_t seq_wait, seq_start;                   // matchmake sequence callbacks
     uint16_t seq_phase;
+    // netsnap.c: the mesh bookkeeping at a communication error (netsnap.h), with g = [re_global], RI as raceend's, the
+    // table as raceend's player table and the stations as achook's. 0 ri_phase: off for the build.
+    //   RI + ri_phase: s32 phase[26], each network slot's published race phase (f_2431270 reads it; 2 = racing).
+    //   [g + g_join] + j_play / j_players / j_spect: the host's play-request mask, JoinPlayers, JoinSpectators (u32).
+    //   [g + g_spect] + s_mask / s_present: the room spectator mode's spectator and present station masks (u32).
+    struct netsnap_layout { uint16_t ri_phase, g_join, j_play, j_players, j_spect, g_spect, s_mask, s_present; } ns;
 };
 
 // The row of a build (GAME_100, GAME_180, GAME_190); NULL for anything else.

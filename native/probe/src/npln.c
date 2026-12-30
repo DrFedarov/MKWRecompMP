@@ -34,6 +34,7 @@
 #include "uuid5.h"
 #include "voice.h"
 #include "diag.h"
+#include "netsnap.h"
 
 #include "plat_net.h"
 #include <stdlib.h>
@@ -1938,6 +1939,13 @@ static void profile_dispatch(Cpu *c) {
                 uint64_t next;
                 memcpy(&next, fp, 8);
                 fp = (const uint8_t *)(uintptr_t)next;
+            }
+            // what the game's mesh bookkeeping held (netsnap.h), just before the error's own line, so the report's
+            // breadcrumbs carry it
+            if (probe_online()) {
+                char snap[NETSNAP_LINES][NETSNAP_TEXT];
+                int nsnap = netsnap_live(snap);
+                for (int k = 0; k < nsnap; k++) mlog("%s", snap[k]);
             }
             mlog("communication error %#x posted: caller main+%#llx frames main+%#llx main+%#llx main+%#llx main+%#llx main+%#llx",
                  id, (unsigned long long)(caller - GUEST_MAIN(0)), (unsigned long long)(lr[0] - GUEST_MAIN(0)),

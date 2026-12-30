@@ -2,6 +2,14 @@
 
 What changed in each release, newest first. Up to 2.0.2 the mod was called MKWMP.
 
+## Unreleased
+
+- **Error reports say what the game's own mesh bookkeeping held** (`netsnap.c`, 1.9.0 only). Up to four `net:` lines are logged just before each communication error's own line while online, so they are in the report's last breadcrumbs.
+  - Why: a player seated into a running race gets 0x8b738f76, and a race-start join takes whole lobbies down 25–40 s later (0x46b96f91, 0x17c53c70). Reading 1.9.0 says the first fires while the Pia station count differs from the race-info table's and a member is racing while this game's own players are not, but not which side lags or why.
+  - The lines: each network slot's published race phase (2 = racing); the race info's race, left, out and gone masks; the host's play-request, JoinPlayers and JoinSpectators masks; the room spectator mode's spectator and present masks; the race-info table's entries, the active ones as the wait node counts them, the local players' slots, and each active entry as slot/pad/flags; the Pia stations' aids; the lobby members and how many have a station.
+  - Read only, through readability checks, once per error id and 10 s (the hook's existing limit). No names, ids or addresses.
+  - The offsets come from static reading (2026-12-30) and are not proven live. A wrong one gives a wrong number, not a crash.
+
 ## 2.1.6 — 2026-12-29
 
 Not required: servers keep `min_mod_version = "2.1.4"`. Reviewed adversarially four times before release.
